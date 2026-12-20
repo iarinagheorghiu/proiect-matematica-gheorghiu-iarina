@@ -5,7 +5,7 @@ Toate volumele BraTS sunt aliniate la acelasi atlas, deci felia axiala 72 arata
 aproximativ aceeasi zona a creierului la fiecare pacient (ca pozele de fete din
 Eigenfaces, care sunt centrate la fel).
 
-Rulare:  uv run --extra descarcare python descarca_brats.py
+Rulare:  python descarca_brats.py
 Rezultat: date/brats_flair.npz (imaginile 120 x 120 si segmentarea tumorii)
 """
 

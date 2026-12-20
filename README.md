@@ -14,8 +14,11 @@ radionecroză (inflamație) sau recidivă a tumorii. Modelul este `A = B + I + T
 ## Rulare
 
 ```bash
-uv sync
-uv run python main.py
-uv run pytest
-uv run --extra descarcare python descarca_brats.py   # doar dacă vrei să descarci din nou datele
+python -m venv .venv
+source .venv/bin/activate        # pe Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+python main.py                   # experimentele și figurile
+python -m pytest                 # testele
+python descarca_brats.py         # doar dacă vrei să descarci din nou datele
 ```

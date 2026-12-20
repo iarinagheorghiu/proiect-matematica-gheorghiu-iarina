@@ -1,6 +1,6 @@
 """Verificam codul pe exemplele numerice din Cursul 9.
 
-Rulare:  uv run pytest
+Rulare:  python -m pytest
 """
 
 import numpy as np

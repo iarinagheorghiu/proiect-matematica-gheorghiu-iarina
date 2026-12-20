@@ -1,6 +1,6 @@
 """Ruleaza toate experimentele din raport, afiseaza rezultatele si salveaza figurile.
 
-Rulare:  uv run python main.py
+Rulare:  python main.py
 """
 
 import os
