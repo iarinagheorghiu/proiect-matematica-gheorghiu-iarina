@@ -1,0 +1,618 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage[romanian]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\setlength{\emergencystretch}{2em}
+
+\input{generated/rezultate.tex}
+% \input nu e expandabil si strica \bottomrule in tabular; primitiva \@@input da.
+\makeatletter
+\newcommand{\inputrows}[1]{\@@input #1 }
+\makeatother
+
+\theoremstyle{plain}
+\newtheorem{teorema}{Teorema}[section]
+\newtheorem{propozitie}[teorema]{Propoziția}
+\newtheorem{lema}[teorema]{Lema}
+\newtheorem{corolar}[teorema]{Corolarul}
+\theoremstyle{definition}
+\newtheorem{definitie}[teorema]{Definiția}
+\newtheorem{observatie}[teorema]{Observația}
+\renewcommand{\proofname}{Demonstrație}
+\floatname{algorithm}{Algoritmul}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+\newcommand{\nuc}[1]{\norm{#1}_{*}}
+\newcommand{\fro}[1]{\norm{#1}_{F}}
+\newcommand{\ip}[2]{\langle #1, #2 \rangle}
+\DeclareMathOperator{\rang}{rang}
+\DeclareMathOperator{\Col}{Col}
+\DeclareMathOperator{\Lin}{Lin}
+\DeclareMathOperator{\Ker}{Ker}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\sign}{sign}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\title{Separarea matematică a radionecrozei de recidiva tumorală\\
+în RMN-ul multiparametric al glioblastomului tratat:\\
+descompuneri de rang redus, SVD, metode tensoriale și NMF}
+\author{Iarina Gheorghiu\\[2pt]
+\small Algebră liniară pentru inteligență artificială --- temă de cercetare (Cursul 9)}
+\date{Decembrie 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Reluăm tema de cercetare propusă în Cursul~9 pentru leziunile prostatice PI-RADS~4 și o transpunem la o problemă clinică cu aceeași structură matematică: deosebirea radionecrozei, adică a modificărilor inflamatorii induse de radioterapie, de recidiva glioblastomului în RMN-ul multiparametric. Ambele procese captează contrast pe T1 și sunt hiperintense FLAIR, deci se suprapun pe secvențele convenționale. Modelăm imaginea observată ca $A = B + I + C + E$ (fond, inflamație/radionecroză, recidivă, zgomot) și analizăm riguros cele patru direcții propuse: partiționarea modurilor singulare, Robust PCA, descompuneri tensoriale și factorizare nenegativă, completate cu demixarea prin pseudoinversa Moore--Penrose. Demonstrăm trei rezultate care răspund direct la întrebările deschise. Primul: un mod singular aparține exclusiv unei componente dacă și numai dacă acea componentă este ortogonală, pe linii și pe coloane, cu restul imaginii; în prezența zgomotului condiția este încălcată aproape sigur. Al doilea: PCP nu poate atribui componentei rare o leziune compactă pe o singură secțiune dacă $\lambda\norm{S_0}_1 > \nuc{S_0}$, dar obstrucția dispare pe o colecție de pacienți, ca în eigenfaces. Al treilea: separarea punctuală este identificabilă dacă și numai dacă matricea semnăturilor are rang complet, iar eroarea este controlată de $1/\sigma_{\min}$, ceea ce dă o metrică naturală de separabilitate; cu o singură secvență, separarea este imposibilă indiferent de algoritm. Pe o cohortă sintetică cu componente cunoscute, lanțul PCP $\to$ demixare separă radionecroza de recidivă cu AUC~$=\raucICNMF$ la nivel de voxel și clasifică corect \raccNMF{} cazuri pure. Pe un set minim real (BraTS~2021, \rbratsN{} pacienți) metodele nesupervizate găsesc componente interpretabile, dar nu depășesc contrastul brut, rezultat pe care îl discutăm critic.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Motivația clinică și alegerea bolii}
+%=====================================================================
+
+Glioblastomul (gliom de grad~4 OMS) este cea mai frecventă tumoră cerebrală primară malignă a adultului. Tratamentul standard este rezecția chirurgicală urmată de radioterapie cu temozolomidă concomitentă și adjuvantă~\cite{stupp2005}. În lunile de după tratament, RMN-ul de control arată frecvent o leziune nouă sau mărită care captează contrast. Ea poate fi:
+\begin{itemize}[nosep]
+  \item \textbf{recidivă tumorală} (progresie reală), care impune schimbarea tratamentului;
+  \item \textbf{pseudoprogresie sau radionecroză}: modificări inflamatorii și necrotice induse de tratament, care nu necesită schimbarea terapiei. Pseudoprogresia apare la aproximativ 20--30\% dintre pacienți în primele luni după chimioradioterapie~\cite{brandsma2008}.
+\end{itemize}
+Pe secvența T1 cu contrast (T1c) și pe FLAIR cele două procese arată aproape identic. De aceea criteriile RANO~\cite{wen2010} cer adesea urmărire în timp sau biopsie. Secvențele funcționale ajută. Perfuzia (volumul sangvin cerebral relativ, rCBV) este crescută în recidivă, datorită neoangiogenezei, și scăzută în radionecroză~\cite{hu2009}. Difuzia (coeficientul aparent de difuzie, ADC) este în general mai mică în țesutul tumoral hipercelular decât în necroză.
+
+Structura este identică cu cea a problemei PI-RADS~4 din curs (Tabelul~\ref{tab:analogie}): un proces inflamator benign și o leziune malignă ale căror semnale se suprapun în RMN-ul multiparametric, cu un rezultat neconcludent care duce la investigații invazive.
+
+\begin{table}[h]
+\centering
+\caption{Corespondența dintre problema propusă și cea studiată aici.}
+\label{tab:analogie}
+\small
+\begin{tabular}{p{4.2cm}p{4.6cm}p{5cm}}
+\toprule
+ & Problema propusă (Cursul 9) & Această lucrare \\
+\midrule
+Organ & prostată & creier \\
+Leziune ambiguă & PI-RADS 4 & leziune captantă post-tratament \\
+Componenta benignă/inflamatorie & prostatită, BPH & radionecroză, pseudoprogresie \\
+Componenta malignă & cancer de prostată & recidivă de glioblastom \\
+Secvențe & T2, DWI, ADC, DCE & T1c, FLAIR, ADC, rCBV \\
+Standard de referință & biopsie & biopsie, evoluție RANO \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Formularea matematică a problemei inverse}
+%=====================================================================
+
+\subsection{Modelul aditiv}
+Fie $A\in\R^{m\times n}$ o secțiune RMN, pe o secvență fixată. Ca în problema propusă, presupunem
+\begin{equation}\label{eq:model}
+A = B + I + C + E,
+\end{equation}
+unde $B$ este țesutul cerebral de fond (substanță albă, substanță cenușie, lichid cefalorahidian), $I$ este contribuția procesului inflamator/radionecrozei, $C$ este contribuția recidivei tumorale, iar $E$ este zgomotul de achiziție. Pentru $P$ secvențe și $N$ pacienți (sau momente de timp), datele formează tensorul de ordin~4
+\begin{equation}\label{eq:tensor}
+\mathcal{X}\in\R^{m\times n\times P\times N},\qquad \mathcal{X}(x,y,p,j) = \text{intensitatea voxelului }(x,y)\text{ pe secvența }p\text{ la pacientul }j.
+\end{equation}
+Este analogul tensorului $\mathcal{X}(x,y,z,p)$ din problema propusă. Aici al treilea mod spațial este înlocuit cu indicele pacientului, din motive explicate în Secțiunea~\ref{sec:rpca}.
+
+\subsection{Modelul de amestec în spațiul secvențelor}
+Fiecare țesut $t$ are o \emph{semnătură} $m_t\in\R^P$, adică răspunsul său pe cele $P$ secvențe, și o \emph{hartă de abundență} $a_t(x,y)\ge 0$. Pentru componentele leziunii,
+\begin{equation}\label{eq:amestec}
+I(x,y,p) = a_I(x,y)\, m_I(p),\qquad C(x,y,p) = a_C(x,y)\, m_C(p),
+\end{equation}
+deci pe fiecare voxel contribuția leziunii este $s(x,y) = M\,a(x,y)$, cu $M = [m_I\; m_C]\in\R^{P\times 2}$ și $a=(a_I,a_C)^{\mathsf T}$. Modelul~\eqref{eq:amestec} este liniar și nenegativ, exact structura pe care o exploatează NMF.
+
+\subsection{Neidentificabilitatea fără informație suplimentară}
+
+\begin{propozitie}[neidentificabilitate]\label{prop:neident}
+Pentru orice $A$ observat și orice descompunere $A = B+I+C+E$, familia $(B,\, I+\Delta,\, C-\Delta,\, E)$, cu $\Delta\in\R^{m\times n}$ arbitrar, reproduce exact aceeași observație. Așadar problema~\eqref{eq:model} are o infinitate de soluții.
+\end{propozitie}
+\begin{proof}
+$B + (I+\Delta) + (C-\Delta) + E = B+I+C+E = A$.
+\end{proof}
+
+Separarea devine posibilă numai după ce impunem o \emph{structură} fiecărei componente. Cele patru direcții din problema propusă corespund unor ipoteze de structură diferite: ortogonalitatea modurilor (SVD), rang redus plus raritate (Robust PCA), rang multiliniar redus (Tucker/HOSVD) și nenegativitate cu semnături distincte (NMF). În secțiunile următoare stabilim pentru fiecare ipoteză \emph{când} garantează separarea.
+
+%=====================================================================
+\section{Preliminarii de algebră liniară}
+%=====================================================================
+
+\begin{teorema}[SVD]
+Orice $A\in\R^{m\times n}$ de rang $r$ admite o descompunere $A = U\Sigma V^{\mathsf T} = \sum_{k=1}^r \sigma_k u_k v_k^{\mathsf T}$, cu $U\in\R^{m\times m}$ și $V\in\R^{n\times n}$ ortogonale și $\sigma_1\ge\dots\ge\sigma_r>0$. Valorile singulare sunt unic determinate. Vectorii singulari corespunzători unei valori singulare simple sunt unici până la semn.
+\end{teorema}
+
+\subsection{Pseudoinversa Moore--Penrose}
+
+\begin{definitie}[condițiile Penrose~\cite{penrose1955}]
+$A^+\in\R^{n\times m}$ este pseudoinversa lui $A\in\R^{m\times n}$ dacă
+(1)~$AA^+A=A$, (2)~$A^+AA^+=A^+$, (3)~$(AA^+)^{\mathsf T}=AA^+$, (4)~$(A^+A)^{\mathsf T}=A^+A$.
+\end{definitie}
+
+\begin{teorema}[existență și unicitate]\label{thm:pinv}
+Pentru orice $A$ există o unică matrice care satisface (1)--(4), anume $A^+ = V\Sigma^+U^{\mathsf T}$, unde $\Sigma^+$ se obține din $\Sigma^{\mathsf T}$ inversând valorile singulare nenule.
+\end{teorema}
+\begin{proof}
+\emph{Existență.} $\Sigma\Sigma^+\Sigma=\Sigma$ și $\Sigma^+\Sigma\Sigma^+=\Sigma^+$, iar $\Sigma\Sigma^+=\diag(I_r,0)$ și $\Sigma^+\Sigma=\diag(I_r,0)$ sunt simetrice. Înmulțind cu matricele ortogonale $U$ și $V$ se obțin (1)--(4) pentru $A^+=V\Sigma^+U^{\mathsf T}$.
+
+\emph{Unicitate.} Fie $X$ și $Y$ care satisfac (1)--(4). Atunci
+\begin{align*}
+AX &= (AX)^{\mathsf T} = X^{\mathsf T}A^{\mathsf T} = X^{\mathsf T}(AYA)^{\mathsf T} = (AX)^{\mathsf T}(AY)^{\mathsf T} = AXAY = AY,\\
+XA &= (XA)^{\mathsf T} = A^{\mathsf T}X^{\mathsf T} = (AYA)^{\mathsf T}X^{\mathsf T} = (YA)^{\mathsf T}(XA)^{\mathsf T} = YAXA = YA.
+\end{align*}
+Deci $X = XAX = XAY = YAY = Y$.
+\end{proof}
+
+\begin{teorema}[soluția optimă în sensul celor mai mici pătrate]\label{thm:ls}
+Pentru $A\in\R^{m\times n}$ și $b\in\R^m$, vectorul $x^\star = A^+b$ minimizează $\norm{Ax-b}_2$. Dintre toți minimizatorii, el are norma euclidiană minimă.
+\end{teorema}
+\begin{proof}
+Din (1) și (3), $P=AA^+$ este simetrică și idempotentă, deci este proiectorul ortogonal pe $\Col(A)$. Pentru orice $x$, $Ax-Pb\in\Col(A)$ și $(I-P)b\perp\Col(A)$, de unde, prin Pitagora,
+$\norm{Ax-b}^2 = \norm{Ax-Pb}^2 + \norm{(I-P)b}^2 \ge \norm{(I-P)b}^2$,
+cu egalitate dacă și numai dacă $Ax=Pb$. Vectorul $x^\star$ satisface această egalitate, pentru că $Ax^\star = AA^+b = Pb$. Minimizatorii sunt deci $x^\star+z$, cu $z\in\Ker A$. Din (2) și (4), $\ip{x^\star}{z} = \ip{A^+AA^+b}{z} = \ip{A^+b}{A^+Az}=0$, așa că $\norm{x^\star+z}^2 = \norm{x^\star}^2+\norm{z}^2\ge\norm{x^\star}^2$.
+\end{proof}
+
+\subsection{Aproximarea optimă de rang redus}
+
+\begin{lema}[inegalitatea lui Weyl~\cite{hornjohnson}]\label{lem:weyl}
+Pentru $X,Y\in\R^{m\times n}$ și $i,j\ge1$: $\sigma_{i+j-1}(X+Y)\le\sigma_i(X)+\sigma_j(Y)$.
+\end{lema}
+
+\begin{teorema}[Eckart--Young--Mirsky~\cite{eckartyoung1936,mirsky1960}]\label{thm:eym}
+Fie $A_k=\sum_{i\le k}\sigma_iu_iv_i^{\mathsf T}$. Pentru orice $B$ cu $\rang B\le k$,
+$\fro{A-B}^2 \ge \fro{A-A_k}^2 = \sum_{i>k}\sigma_i^2$ și $\norm{A-B}_2 \ge \norm{A-A_k}_2 = \sigma_{k+1}$.
+\end{teorema}
+\begin{proof}
+Egalitățile rezultă din invarianța normelor la transformări ortogonale: $A-A_k = \sum_{i>k}\sigma_iu_iv_i^{\mathsf T}$. Pentru inegalități aplicăm Lema~\ref{lem:weyl} cu $X=A-B$, $Y=B$ și $j=k+1$. Cum $\sigma_{k+1}(B)=0$, obținem $\sigma_{i+k}(A)\le\sigma_i(A-B)$ pentru orice $i\ge1$. Pentru $i=1$ rezultă inegalitatea în norma spectrală. Prin sumare, $\fro{A-B}^2 = \sum_i\sigma_i(A-B)^2 \ge \sum_{i}\sigma_{i+k}(A)^2 = \fro{A-A_k}^2$.
+\end{proof}
+
+Teorema~\ref{thm:eym} justifică PCA și eigenfaces din curs. Aici o folosim pentru a modela fondul anatomic $B$ ca structură de rang redus.
+
+%=====================================================================
+\section{Direcția 1: SVD și partiționarea modurilor singulare}\label{sec:svd}
+%=====================================================================
+
+Problema propusă presupune că există mulțimi disjuncte de indici $S_I,S_C$ astfel încât
+\begin{equation}\label{eq:partitie}
+\hat I = \sum_{k\in S_I}\sigma_ku_kv_k^{\mathsf T},\qquad \hat C = \sum_{k\in S_C}\sigma_ku_kv_k^{\mathsf T}.
+\end{equation}
+Întrebarea este când o astfel de partiție recuperează exact componentele. Răspunsul complet este dat de următorul rezultat.
+
+\begin{propozitie}[caracterizarea modurilor exclusive]\label{prop:svd}
+Fie $A=G+R$, unde $G$ este componenta căutată (de exemplu $I$) și $R=A-G$ este restul. Următoarele afirmații sunt echivalente:
+\begin{enumerate}[label=(\roman*),nosep]
+\item există o SVD a lui $A$ și o mulțime de indici $S$ astfel încât $G=\sum_{k\in S}\sigma_ku_kv_k^{\mathsf T}$;
+\item $G^{\mathsf T}R=0$ și $GR^{\mathsf T}=0$, adică $G$ și $R$ au spațiile coloanelor ortogonale și spațiile liniilor ortogonale.
+\end{enumerate}
+Dacă, în plus, valorile singulare nenule ale lui $G$ și $R$ sunt toate distincte, atunci \emph{orice} SVD a lui $A$ are proprietatea (i).
+\end{propozitie}
+\begin{proof}
+(i)$\Rightarrow$(ii). Coloanele $u_k$ sunt ortonormate, la fel și $v_k$. $G$ folosește doar indicii din $S$, iar $R=\sum_{k\notin S}\sigma_ku_kv_k^{\mathsf T}$ doar indicii din complement. Atunci
+$G^{\mathsf T}R=\sum_{k\in S,\,l\notin S}\sigma_k\sigma_l v_k(u_k^{\mathsf T}u_l)v_l^{\mathsf T}=0$
+și analog $GR^{\mathsf T}=\sum\sigma_k\sigma_lu_k(v_k^{\mathsf T}v_l)u_l^{\mathsf T}=0$.
+
+(ii)$\Rightarrow$(i). Fie $G=U_G\Sigma_GV_G^{\mathsf T}$ și $R=U_R\Sigma_RV_R^{\mathsf T}$ SVD-uri reduse. Din
+\[G^{\mathsf T}R=V_G\Sigma_G(U_G^{\mathsf T}U_R)\Sigma_RV_R^{\mathsf T}=0,\]
+înmulțind la stânga cu $\Sigma_G^{-1}V_G^{\mathsf T}$ și la dreapta cu $V_R\Sigma_R^{-1}$, rezultă $U_G^{\mathsf T}U_R=0$, adică $\Col(G)\perp\Col(R)$. Analog, din $GR^{\mathsf T}=0$ rezultă $V_G^{\mathsf T}V_R=0$. Prin urmare $[U_G\;U_R]$ și $[V_G\;V_R]$ au coloane ortonormate și
+$A=[U_G\;U_R]\diag(\Sigma_G,\Sigma_R)[V_G\;V_R]^{\mathsf T}$.
+Reordonând valorile singulare descrescător, obținem o SVD a lui $A$ în care fiecare mod provine fie din $G$, fie din $R$. Luăm drept $S$ indicii celor din $G$.
+
+Pentru ultima afirmație: dacă valorile singulare nenule sunt toate distincte, fiecare este simplă, iar perechea $(u_k,v_k)$ este unică până la semn. Orice SVD a lui $A$ coincide deci, până la semne, cu cea construită mai sus.
+\end{proof}
+
+\begin{corolar}[suporturi disjuncte]\label{cor:disjunct}
+Dacă $I$ și $C$ ocupă mulțimi disjuncte de linii \emph{și} mulțimi disjuncte de coloane ale imaginii, atunci $I^{\mathsf T}C=0$ și $IC^{\mathsf T}=0$. În absența fondului și a zgomotului, SVD-ul lui $I+C$ le separă exact.
+\end{corolar}
+\begin{proof}
+$(IC^{\mathsf T})_{ij}=\sum_kI_{ik}C_{jk}$ se anulează, deoarece $I_{ik}C_{jk}\ne0$ ar cere ca o coloană $k$ să fie folosită de ambele componente. Analog, $(I^{\mathsf T}C)_{ij}=\sum_kI_{ki}C_{kj}=0$ dacă liniile folosite sunt disjuncte. Se aplică Propoziția~\ref{prop:svd}.
+\end{proof}
+
+\begin{observatie}[consecințe pentru imagistica reală]\label{obs:svd}
+(a)~O leziune se află \emph{în interiorul} creierului, deci împarte linii și coloane cu fondul $B$. Condiția (ii) pentru $G=I$ și $R=B+C+E$ este încălcată, iar niciun mod singular nu aparține exclusiv inflamației.
+(b)~Dacă $E$ are o distribuție continuă, evenimentul $I^{\mathsf T}E=0$ are probabilitate zero. În prezența zgomotului, recuperarea exactă prin~\eqref{eq:partitie} este deci imposibilă aproape sigur.
+(c)~Pentru leziuni care se suprapun spațial (cazul clinic tipic, leziune mixtă), chiar și după eliminarea fondului avem $IC^{\mathsf T}\neq0$.
+Răspunsul la obiectivele 3--4 ale temei, adică existența modurilor asociate exclusiv inflamației sau exclusiv cancerului, este așadar negativ în general. Modurile pot fi \emph{predominant} asociate unei componente, iar gradul de asociere se poate măsura (Secțiunea~\ref{sec:rez-svd}).
+\end{observatie}
+
+%=====================================================================
+\section{Direcția 2: Robust PCA}\label{sec:rpca}
+%=====================================================================
+
+\subsection{Problema și operatorii proximali}
+Robust PCA, sau Principal Component Pursuit (PCP)~\cite{candes2011}, descompune $A=L+S$ rezolvând
+\begin{equation}\label{eq:pcp}
+\min_{L,S}\ \nuc{L}+\lambda\norm{S}_1\quad\text{s.l.}\quad L+S=A,\qquad \nuc{L}=\textstyle\sum_i\sigma_i(L),\ \ \norm{S}_1=\sum_{ij}|S_{ij}|.
+\end{equation}
+Norma nucleară este înfășurătoarea convexă a rangului pe bila spectrală unitate, iar $\norm{\cdot}_1$ este cea a numărului de elemente nenule. Problema~\eqref{eq:pcp} este deci relaxarea convexă a problemei „rang minim + raritate maximă".
+
+\begin{lema}[pragul moale]\label{lem:soft}
+$\argmin_X \tfrac12\fro{X-Y}^2+\tau\norm{X}_1 = \mathcal{S}_\tau(Y)$, cu $\mathcal{S}_\tau(y)=\sign(y)\max(|y|-\tau,0)$ aplicat pe elemente.
+\end{lema}
+\begin{proof}
+Funcția este separabilă pe elemente, deci este suficient cazul scalar $f(x)=\tfrac12(x-y)^2+\tau|x|$. Ea este strict convexă, iar $x^\star$ este minimul unic dacă și numai dacă $0\in x^\star-y+\tau\,\partial|x^\star|$. Dacă $|y|\le\tau$, atunci $x^\star=0$ verifică condiția, pentru că $y\in[-\tau,\tau]=\tau\,\partial|0|$. Dacă $y>\tau$, atunci $x^\star=y-\tau>0$ verifică $0=x^\star-y+\tau$. Cazul $y<-\tau$ este simetric.
+\end{proof}
+
+\begin{lema}[pragul pe valori singulare, SVT~\cite{cai2010}]\label{lem:svt}
+Fie $Y=U\diag(\sigma)V^{\mathsf T}$. Atunci $\argmin_X\tfrac12\fro{X-Y}^2+\tau\nuc{X} = \mathcal{D}_\tau(Y) := U\diag(\max(\sigma-\tau,0))V^{\mathsf T}$.
+\end{lema}
+\begin{proof}
+Fie $s_i=\sigma_i(X)$. Din inegalitatea urmei a lui von Neumann~\cite{vonneumann1937}, $\ip{X}{Y}\le\sum_is_i\sigma_i$, deci
+\[
+\tfrac12\fro{X-Y}^2+\tau\nuc{X} = \tfrac12\fro{X}^2-\ip{X}{Y}+\tfrac12\fro{Y}^2+\tau\nuc X \ \ge\ \sum_i\Bigl[\tfrac12(s_i-\sigma_i)^2+\tau s_i\Bigr].
+\]
+Termenul $i$ din dreapta, privit ca funcție de $s_i\ge0$, are minimul în $s_i=\max(\sigma_i-\tau,0)$. Ambele margini sunt atinse de $X=\mathcal{D}_\tau(Y)$: acesta are aceiași vectori singulari ca $Y$, deci von Neumann devine egalitate, și are $s_i$ optime. Funcția obiectiv este strict convexă, deci minimul este unic.
+\end{proof}
+
+\subsection{Algoritmul IALM}
+Lagrangianul augmentat al problemei~\eqref{eq:pcp} este
+$\mathcal{L}_\mu(L,S,Y)=\nuc L+\lambda\norm S_1+\ip{Y}{A-L-S}+\tfrac\mu2\fro{A-L-S}^2$.
+Minimizând alternativ în $L$ și în $S$ (Lemele~\ref{lem:svt} și \ref{lem:soft}) și actualizând multiplicatorul se obține Algoritmul~\ref{alg:ialm}~\cite{lin2010}.
+
+\begin{algorithm}[h]
+\caption{IALM pentru PCP (Lin, Chen, Ma~\cite{lin2010})}\label{alg:ialm}
+\begin{algorithmic}[1]
+\State $Y_0=A/\max(\norm A_2,\norm A_\infty/\lambda)$, $\mu_0=1{,}25/\norm A_2$, $\rho=1{,}5$, $S_0=0$
+\Repeat
+  \State $L_{k+1}=\mathcal{D}_{1/\mu_k}(A-S_k+Y_k/\mu_k)$
+  \State $S_{k+1}=\mathcal{S}_{\lambda/\mu_k}(A-L_{k+1}+Y_k/\mu_k)$
+  \State $Y_{k+1}=Y_k+\mu_k(A-L_{k+1}-S_{k+1})$, \quad $\mu_{k+1}=\min(\rho\mu_k,10^7\mu_0)$
+\Until{$\fro{A-L_{k+1}-S_{k+1}}/\fro A<10^{-7}$}
+\end{algorithmic}
+\end{algorithm}
+
+Lin, Chen și Ma demonstrează că, pentru $\mu_k$ crescător cu $\sum_k\mu_k^{-1}=\infty$, iterațiile converg la o soluție optimă a~\eqref{eq:pcp}~\cite{lin2010}. Candès, Li, Ma și Wright~\cite{candes2011} arată că, dacă $L_0$ este \emph{incoerent} (vectorii singulari nu sunt concentrați pe puține coordonate), are rang $\lesssim n/\log^2 n$, iar suportul lui $S_0$ este aleator uniform, atunci cu probabilitate mare PCP cu $\lambda=1/\sqrt{\max(m,n)}$ recuperează exact $(L_0,S_0)$.
+
+\subsection{O obstrucție pentru leziunile compacte}
+Ipoteza de suport aleator este esențială. O leziune este compactă, deci are ea însăși rang mic. Rezultatul următor arată cantitativ că PCP o va atribui componentei de rang redus.
+
+\begin{propozitie}[obstrucție]\label{prop:obstructie}
+Fie $A=L_0+S_0$ cu $S_0\ne0$. Dacă $\lambda\norm{S_0}_1>\nuc{S_0}$, atunci $(L_0,S_0)$ \emph{nu} este soluție a problemei~\eqref{eq:pcp}.
+\end{propozitie}
+\begin{proof}
+Perechea $(L_0+S_0,0)$ este admisibilă, iar din inegalitatea triunghiului pentru norma nucleară
+$\nuc{L_0+S_0}+\lambda\cdot0\le\nuc{L_0}+\nuc{S_0}<\nuc{L_0}+\lambda\norm{S_0}_1$.
+Ea are deci un cost strict mai mic decât $(L_0,S_0)$.
+\end{proof}
+
+\begin{corolar}\label{cor:bloc}
+Pentru o leziune bloc $S_0=c\,\mathbf 1_{k\times l}$ într-o imagine $n\times n$, cu $\lambda=1/\sqrt n$, avem $\nuc{S_0}=c\sqrt{kl}$ și $\norm{S_0}_1=ckl$. Condiția devine $kl>n$: orice leziune cu aria mai mare decât $n$ pixeli (de exemplu peste $12\times12$ pixeli la $n=128$) este absorbită de $L$.
+\end{corolar}
+\begin{proof}
+$\mathbf 1_{k\times l}=\mathbf 1_k\mathbf 1_l^{\mathsf T}$ are rang~1 și unica valoare singulară $\norm{\mathbf 1_k}\norm{\mathbf 1_l}=\sqrt{kl}$. Condiția $\lambda ckl>c\sqrt{kl}$ este echivalentă cu $\sqrt{kl}>\sqrt n$.
+\end{proof}
+
+\paragraph{Remediul: construcția de tip eigenfaces.}
+Ca în recunoașterea facială~\cite{turk1991}, așezăm fiecare pacient ca o \emph{coloană}:
+$D=\mathcal{X}_{(xyp;\,j)}\in\R^{mnP\times N}$, desfășurarea tensorului~\eqref{eq:tensor} cu pacienții pe coloane. Anatomia, comună tuturor pacienților (după coregistrare), are rang redus. Leziunea pacientului $j$ apare numai în coloana~$j$. Pentru $S_0=s\,e_j^{\mathsf T}$ cu $s$ având $q$ elemente nenule, $\nuc{S_0}=\norm s_2$ și, din Cauchy--Schwarz, $\norm{S_0}_1=\norm s_1\le\sqrt q\norm s_2$. Cu $\lambda=1/\sqrt{mnP}$ obținem
+$\lambda\norm{S_0}_1\le\sqrt{q/(mnP)}\,\nuc{S_0}<\nuc{S_0}$,
+deci obstrucția din Propoziția~\ref{prop:obstructie} dispare. Aceasta este o condiție necesară, nu suficientă. Verificarea empirică apare în Secțiunea~\ref{sec:rez-rpca}.
+
+\subsection{Varianta stabilă (zgomot dens)}
+Modelul~\eqref{eq:pcp} nu are termen pentru zgomotul dens $E$. Stable PCP~\cite{zhou2010} îl adaugă:
+\begin{equation}\label{eq:spcp}
+\min_{L,S}\ \nuc L+\lambda\norm S_1+\tfrac1{2\tau}\fro{A-L-S}^2,\qquad \tau=(\sqrt{m}+\sqrt{n})\,\sigma,
+\end{equation}
+unde $\tau$ este de ordinul normei spectrale a unei matrice de zgomot gaussian $m\times n$ cu deviația $\sigma$. Minimizarea exactă pe blocuri dă, din Lemele~\ref{lem:svt} și~\ref{lem:soft}, iterația
+$L\leftarrow\mathcal D_\tau(A-S)$, $S\leftarrow\mathcal S_{\lambda\tau}(A-L)$.
+Partea nenetedă a funcției obiectiv este separabilă pe blocuri, iar funcția este convexă, deci orice punct de acumulare al iterației este un minim~\cite{tseng2001}. Zgomotul RMN de magnitudine este Rician~\cite{gudbjartsson1995}. În voxelii fără semnal el este Rayleigh, cu $\mathbb E|x|^2=2\sigma^2$, de unde estimatorul $\hat\sigma=\sqrt{\overline{x^2}/2}$ calculat pe fundal.
+
+%=====================================================================
+\section{Direcția 3: modele tensoriale}\label{sec:tensor}
+%=====================================================================
+
+\begin{definitie}
+Desfășurarea de mod $n$ a lui $\mathcal X\in\R^{I_1\times\dots\times I_N}$ este matricea $\mathcal X_{(n)}\in\R^{I_n\times\prod_{k\ne n}I_k}$ care are pe coloane fibrele de mod $n$. Produsul de mod $n$ cu $M\in\R^{J\times I_n}$ este tensorul $\mathcal Y=\mathcal X\times_nM$ definit prin $\mathcal Y_{(n)}=M\mathcal X_{(n)}$~\cite{kolda2009}.
+\end{definitie}
+
+\begin{teorema}[HOSVD, De Lathauwer et al.~\cite{delathauwer2000}]\label{thm:hosvd}
+Orice tensor se scrie $\mathcal X=\mathcal G\times_1U_1\times_2\dots\times_NU_N$, unde $U_n$ este matricea ortogonală a vectorilor singulari stângi ai lui $\mathcal X_{(n)}$. Nucleul $\mathcal G=\mathcal X\times_1U_1^{\mathsf T}\dots\times_NU_N^{\mathsf T}$ este \emph{complet ortogonal}: subtensorii obținuți fixând indicele de mod $n$ sunt reciproc ortogonali. Normele lor sunt valorile singulare de mod $n$, $\sigma^{(n)}_1\ge\sigma^{(n)}_2\ge\dots$.
+\end{teorema}
+
+\begin{propozitie}[eroarea HOSVD trunchiat]\label{prop:hosvd}
+Fie $P_n=U_n^{(r_n)}U_n^{(r_n)\mathsf T}$ proiectorul pe primii $r_n$ vectori singulari de mod $n$ și $\hat{\mathcal X}=\mathcal X\times_1P_1\dots\times_NP_N$. Atunci
+\[
+\fro{\mathcal X-\hat{\mathcal X}}^2\le\sum_{n=1}^N\sum_{i>r_n}\bigl(\sigma_i^{(n)}\bigr)^2.
+\]
+\end{propozitie}
+\begin{proof}
+Notăm $\mathcal X^{(0)}=\mathcal X$ și $\mathcal X^{(n)}=\mathcal X^{(n-1)}\times_nP_n$. Suma telescopică dă
+$\mathcal X-\hat{\mathcal X}=\sum_{n=1}^N\mathcal T_n$, cu $\mathcal T_n=\mathcal X^{(n-1)}\times_n(I-P_n)$.
+Pentru $n<k$, tensorul $\mathcal T_k$ conține factorul $P_n$ în modul $n$ (provenit din $\mathcal X^{(k-1)}$), iar $\mathcal T_n$ conține factorul $I-P_n$ în același mod. Cum $P_n(I-P_n)=0$, avem $\ip{\mathcal T_n}{\mathcal T_k}=\ip{(\mathcal T_n)_{(n)}}{(\mathcal T_k)_{(n)}}=0$. Prin Pitagora, $\fro{\mathcal X-\hat{\mathcal X}}^2=\sum_n\fro{\mathcal T_n}^2$. Produsele cu proiectori ortogonali nu măresc norma, iar produsele de moduri diferite comută, deci
+$\fro{\mathcal T_n}\le\fro{\mathcal X\times_n(I-P_n)}=\fro{(I-P_n)\mathcal X_{(n)}}$.
+Pătratul ultimei norme este $\sum_{i>r_n}(\sigma_i^{(n)})^2$, conform Teoremei~\ref{thm:eym}.
+\end{proof}
+
+\paragraph{Rolul în problema noastră.}
+Pe tensorul~\eqref{eq:tensor}, HOSVD trunchiat cu rangurile $(r,r,P,k)$ modelează fondul cu o bază spațială comună tuturor secvențelor și tuturor pacienților. PCA pe desfășurarea $D$ folosește în schimb o bază de dimensiune $mnP$ pentru fiecare dintre cele $k$ componente. Factorul de mod~3, $U_3\in\R^{P\times P}$, descrie direct combinațiile de secvențe, adică „semnăturile". Răspunsul la întrebarea dacă structura tensorială dă separări mai stabile este cantitativ și apare în Secțiunea~\ref{sec:rez-tensor}.
+
+%=====================================================================
+\section{Direcția 4: factorizare nenegativă și demixare}\label{sec:nmf}
+%=====================================================================
+
+\subsection{Identificabilitatea punctuală și o metrică de separabilitate}
+După ce fondul a fost eliminat, pe fiecare voxel rămâne $s=Ma+e$, cu $M=[m_I\ m_C]\in\R^{P\times2}$.
+
+\begin{propozitie}[identificabilitate și stabilitate]\label{prop:ident}
+(a)~Abundențele $a$ sunt unic determinate de $s=Ma$ dacă și numai dacă $\rang M=K$ (aici $K=2$).
+(b)~În acest caz, estimatorul $\hat a=M^+s$ satisface $\norm{\hat a-a}_2\le\norm e_2/\sigma_K(M)$, iar marginea este atinsă pentru $e$ coliniar cu vectorul singular stâng $u_K$.
+(c)~Dacă $P<K$, în particular pentru o singură secvență, separarea este imposibilă, indiferent de algoritm.
+(d)~Pentru $K=2$ și coloane normate, $\sigma_{\min}(M)=\sqrt{1-|\cos\theta|}$, unde $\theta$ este unghiul dintre $m_I$ și $m_C$.
+\end{propozitie}
+\begin{proof}
+(a)~Aplicația $a\mapsto Ma$ este injectivă dacă și numai dacă $\Ker M=\{0\}$, adică dacă și numai dacă $\rang M=K$.
+(b)~Dacă $\rang M=K$, atunci $M^+M=I_K$, deoarece $M^+=(M^{\mathsf T}M)^{-1}M^{\mathsf T}$. Deci $\hat a-a=M^+e$ și $\norm{M^+e}\le\norm{M^+}_2\norm e=\norm e/\sigma_K(M)$. Egalitatea are loc pentru $e=u_K$, pentru că $M^+u_K=v_K/\sigma_K$.
+(c)~$\rang M\le\min(P,K)<K$, apoi se aplică (a).
+(d)~$M^{\mathsf T}M=\begin{psmallmatrix}1&c\\c&1\end{psmallmatrix}$ cu $c=\cos\theta$ are valorile proprii $1\pm c$. Cea mai mică este $1-|c|$, iar $\sigma_{\min}^2$ este cea mai mică valoare proprie a lui $M^{\mathsf T}M$.
+\end{proof}
+
+Propoziția~\ref{prop:ident} răspunde la întrebările 4--6 ale temei. Metrica de separabilitate naturală este $\sigma_{\min}(M)$ pentru semnături normate: inversul ei este factorul maxim de amplificare a zgomotului. Pe T1c singur $\sigma_{\min}=0$. Fuziunea secvențelor (ADC, perfuzie) are deci un rol \emph{necesar}, nu doar util. Contribuția fiecărei secvențe se citește în $\sigma_{\min}$ (Tabelul~\ref{tab:secvente}).
+
+\subsection{NMF: algoritmul Lee--Seung și monotonia lui}
+Când semnăturile nu sunt cunoscute, le estimăm nesupervizat. Fie $V\in\R_{\ge0}^{q\times P}$ matricea cu partea pozitivă a componentei rare $S$, cu voxelii pe linii. Căutăm
+\begin{equation}\label{eq:nmf}
+\min_{W\ge0,\,H\ge0}\ F(W,H)=\fro{V-WH}^2,\qquad W\in\R^{q\times K},\ H\in\R^{K\times P}.
+\end{equation}
+Liniile lui $H$ sunt semnăturile tisulare, iar coloanele lui $W$ sunt hărțile de abundență. Pentru că totul este nenegativ, componentele nu se pot anula reciproc, ceea ce le face interpretabile biologic.
+
+\begin{teorema}[Lee--Seung~\cite{leeseung2001}]\label{thm:lee}
+Pentru $W,H>0$, regulile
+$H\leftarrow H\odot\dfrac{W^{\mathsf T}V}{W^{\mathsf T}WH}$ și $W\leftarrow W\odot\dfrac{VH^{\mathsf T}}{WHH^{\mathsf T}}$
+(înmulțire și împărțire pe elemente) păstrează nenegativitatea și nu cresc $F$.
+\end{teorema}
+\begin{proof}
+Tratăm actualizarea lui $H$. Problema se separă pe coloane, deci fie $v$ o coloană a lui $V$, $h>0$ coloana corespunzătoare a lui $H$ și $f(h)=\tfrac12\norm{v-Wh}^2$, cu $\nabla f(h)=W^{\mathsf T}Wh-W^{\mathsf T}v$. Definim $K(h^t)=\diag\bigl((W^{\mathsf T}Wh^t)_a/h^t_a\bigr)$ și funcția auxiliară
+\[
+G(h,h^t)=f(h^t)+(h-h^t)^{\mathsf T}\nabla f(h^t)+\tfrac12(h-h^t)^{\mathsf T}K(h^t)(h-h^t).
+\]
+Cum $f$ este pătratică, $f(h)=f(h^t)+(h-h^t)^{\mathsf T}\nabla f(h^t)+\tfrac12(h-h^t)^{\mathsf T}W^{\mathsf T}W(h-h^t)$. Rezultă $G(h,h)=f(h)$ și $G(h,h^t)\ge f(h)$, cu condiția ca $K-W^{\mathsf T}W\succeq0$. Ultima inegalitate se verifică astfel: pentru $Q=W^{\mathsf T}W\ge0$ (pe elemente) și orice $\nu$, punând $\nu_a=h^t_a\xi_a$,
+\[
+\nu^{\mathsf T}(K-Q)\nu=\sum_{a,b}Q_{ab}h^t_ah^t_b\,\xi_a^2-\sum_{a,b}Q_{ab}h^t_ah^t_b\,\xi_a\xi_b=\tfrac12\sum_{a,b}Q_{ab}h^t_ah^t_b(\xi_a-\xi_b)^2\ge0.
+\]
+$G(\cdot,h^t)$ este o pătratică strict convexă, cu minimul în
+$h^{t+1}=h^t-K^{-1}\nabla f(h^t)$, adică $h^{t+1}_a=h^t_a\,(W^{\mathsf T}v)_a/(W^{\mathsf T}Wh^t)_a$, exact regula din enunț. Atunci
+$f(h^{t+1})\le G(h^{t+1},h^t)\le G(h^t,h^t)=f(h^t)$.
+Pentru $W$ argumentul este identic, aplicat lui $F(W,H)=\fro{V^{\mathsf T}-H^{\mathsf T}W^{\mathsf T}}^2$. Nenegativitatea se păstrează, deoarece se înmulțește cu rapoarte de cantități nenegative.
+\end{proof}
+
+\begin{observatie}[identificabilitatea NMF]
+Problema~\eqref{eq:nmf} nu este convexă, iar factorizarea nu este unică în general: $WH=(WQ)(Q^{-1}H)$ pentru orice $Q$ cu $WQ,Q^{-1}H\ge0$. Unicitatea până la permutări și scalări este garantată de condiția de \emph{separabilitate}, adică de existența, pentru fiecare componentă, a unor voxeli „puri" care conțin numai acea componentă~\cite{donoho2004,arora2012}. În glioblastomul tratat, ipoteza este plauzibilă: leziunile mixte au de obicei regiuni dominate de necroză și regiuni dominate de tumoră viabilă.
+\end{observatie}
+
+\paragraph{Etichetarea componentelor (criteriul biologic).}
+NMF întoarce componentele într-o ordine arbitrară. Le atribuim folosind cunoștințele fiziopatologice~\cite{hu2009}: componenta cu raportul $\hat h(\text{rCBV})/\hat h(\text{T1c})$ mai mare este recidiva, deoarece hiperperfuzia însoțește neoangiogeneza tumorală. Acesta este un exemplu de criteriu biologic pentru alegerea mulțimilor $S_I,S_C$ cerut de problema propusă, dar aplicat în spațiul secvențelor, nu în spațiul modurilor singulare.
+
+%=====================================================================
+\section{Date și protocol experimental}\label{sec:date}
+%=====================================================================
+
+\subsection{Surse verificate}
+Am verificat ce date de glioblastom sunt accesibile direct, fără cont sau aplicații dedicate:
+\begin{itemize}[nosep]
+\item \textbf{BraTS 2021}~\cite{baid2021,menze2015,bakas2017}, oglinda publică de pe Hugging Face \texttt{rocky93/BraTS\_segmentation}: T1, T1ce, T2, FLAIR și segmentări (1~necroză, 2~edem, 4~tumoră captantă), cu fișiere individuale de câțiva MB descărcabile direct. Volumele sunt coregistrate la atlasul SRI24. Sunt cazuri \emph{preoperatorii}, deci fără etichete de radionecroză.
+\item \textbf{UCSD-PTGBM}~\cite{gagnon2026} (TCIA) conține chiar etichete de pseudoprogresie și radionecroză post-tratament, dar se distribuie ca pachet mare prin Aspera. Nu este accesibil direct și rămâne pentru continuarea studiului.
+\end{itemize}
+
+\subsection{Setul minim de date}
+\paragraph{(i) Cohortă sintetică cu adevăr de referință exact.}
+Nicio bază de date reală nu oferă componentele aditive $I$ și $C$ voxel cu voxel. Pentru a putea \emph{măsura} separarea construim o fantomă (codul din \texttt{phantom.py}) cu $P=4$ secvențe (T1c, FLAIR, ADC, rCBV). Ea respectă modelul~\eqref{eq:model}--\eqref{eq:amestec} cu semnăturile din Tabelul~\ref{tab:semnaturi}. Valorile sunt ilustrative și reproduc doar tiparul calitativ din literatură~\cite{hu2009}: ambele leziuni captează și sunt hiperintense FLAIR, radionecroza are ADC mare și rCBV mic, iar recidiva are ADC mic și rCBV mare. Cohorta are $N=\rcohortN$ pacienți de $\rcohortSize\times\rcohortSize$ voxeli. Fiecare pacient are anatomia ușor scalată și translatată ($\pm5\%$, $\pm3\%$), un câștig de intensitate de $\pm5\%$ și o leziune plasată aleator: radionecroză (inel neregulat), recidivă (nodul solid) sau leziune mixtă. Zgomotul este Rician, cu $\sigma=3\%$ din maximul fiecărei secvențe. Pentru analiza unei singure secțiuni (Direcția~1, Propoziția~\ref{prop:obstructie}) folosim o felie $128\times128$.
+
+\begin{table}[h]
+\centering
+\caption{Semnăturile din fantomă (unități arbitrare; ADC în $10^{-3}$\,mm$^2$/s, rCBV relativ la substanța albă). Pentru leziuni se dă excesul aditiv față de fond.}
+\label{tab:semnaturi}
+\begin{tabular}{lcccc}
+\toprule
+Țesut & T1c & FLAIR & ADC & rCBV \\
+\midrule
+Substanță cenușie & 0{,}50 & 0{,}55 & 0{,}85 & 1{,}80 \\
+Substanță albă & 0{,}60 & 0{,}45 & 0{,}75 & 1{,}00 \\
+LCR & 0{,}15 & 0{,}08 & 3{,}00 & 0{,}10 \\
+\midrule
+$m_I$: radionecroză & 0{,}45 & 0{,}40 & 0{,}70 & 0{,}15 \\
+$m_C$: recidivă & 0{,}50 & 0{,}35 & 0{,}10 & 1{,}80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{(ii) Cohortă reală minimă.}
+Scriptul \texttt{fetch\_brats.py} descarcă întâi numai segmentările primelor 40 de cazuri (aproximativ 60\,KB fiecare). Alege cota axială $z^\star=\rbratsZ$, la care cei mai mulți pacienți au tumoră captantă, apoi descarcă cele patru secvențe pentru $N=\rbratsN$ pacienți și păstrează felia $z^\star$, subeșantionată la $120\times120$. Fișierul rezultat, \texttt{data/brats\_cohort.npz}, are sub 1\,MB. Fiecare secvență a fiecărui pacient se normalizează la percentila~99 din creier. Pe aceste date, analogul lui $I$ este \emph{edemul peritumoral} (proces reactiv, hiperintens T2/FLAIR, fără captare), iar analogul lui $C$ este \emph{tumora captantă}. Este o substituție recunoscută explicit: BraTS nu conține radionecroză și nici perfuzie.
+
+\subsection{Metrici}
+Eroarea relativă $\fro{\hat X-X}/\fro X$ se calculează pe creier pentru fond și pe regiunea leziunii (dilatată cu 2 voxeli) pentru $I$ și $C$. Detecția leziunii se măsoară prin aria de sub curba ROC (AUC, statistica Mann--Whitney) a lui $\norm{S(x,y,\cdot)}_2$. Separarea $I$/$C$ se măsoară prin AUC-ul fracției $\hat f_C(x)=\norm{\hat C(x)}/(\norm{\hat I(x)}+\norm{\hat C(x)})$ în interiorul leziunii, cu eticheta „$a_C>a_I$". La nivel de pacient folosim fracția de energie atribuită recidivei, $\hat f_C=\fro{\hat C}^2/(\fro{\hat I}^2+\fro{\hat C}^2)$.
+
+%=====================================================================
+\section{Rezultate}\label{sec:rez}
+%=====================================================================
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fantoma.pdf}
+\caption{Fantoma (felie $128\times128$, leziune mixtă). Sus: cele patru secvențe observate. Jos: fondul, hărțile de abundență ale radionecrozei (inel) și recidivei (nodul) și spectrele normalizate pe T1c. Leziunile compacte au spectre care scad rapid, deci au rang efectiv mic.}
+\label{fig:fantoma}
+\end{figure}
+
+\subsection{Direcția 1: o singură secțiune}\label{sec:rez-svd}
+Pe secvența T1c a feliei mixte am atribuit fiecare mod singular componentei cu care este cel mai aliniat, $\arg\max_c u_k^{\mathsf T}G_cv_k$. Este o atribuire \emph{oracol}, care folosește adevărul de referință, deci reprezintă cel mai bun caz posibil pentru ipoteza~\eqref{eq:partitie}. Rezultatul: \rsvdNmodesIMixt{} mod atribuit lui $I$ și \rsvdNmodesCMixt{} lui $C$, cu erori relative $\rsvdErrIMixt$ pentru $I$ și $\rsvdErrCMixt$ pentru $C$. Fondul domină fiecare mod: puritatea medie ponderată a primelor 20 de moduri este \rsvdPurityMixt, aproape în întregime datorată fondului. Chiar și după eliminarea oracol a fondului, erorile rămân $\rsvdBgErrIMixt$ și $\rsvdBgErrCMixt$ pentru leziunea mixtă. Pentru leziunile cu suporturi disjuncte (Corolarul~\ref{cor:disjunct}) ele scad la $\rsvdBgErrIDisj$ și $\rsvdBgErrCDisj$. Diferența restantă provine din zgomot, conform Observației~\ref{obs:svd}(b). Rezultatele confirmă Propoziția~\ref{prop:svd}.
+
+\subsection{Direcția 2: Robust PCA}\label{sec:rez-rpca}
+\paragraph{O singură secțiune.} Pentru leziunea reală a fantomei pe T1c, $\lambda\norm{S_0}_1/\nuc{S_0}=\rpcpRatioMixt>1$. Conform Propoziției~\ref{prop:obstructie}, PCP nu poate returna leziunea în $S$. Experimentul confirmă: $L$ are rangul \rpcpSliceRankMixt{} (absoarbe și leziunea, și zgomotul), în $S$ ajunge doar $\rpcpSliceLesionInSMixt$ din masa leziunii, iar AUC-ul detecției este \rpcpSliceAUCMixt.
+
+\paragraph{Cohorta (construcția eigenfaces).} Pe matricea $D\in\R^{mnP\times N}$ rezultatele se schimbă calitativ (Tabelul~\ref{tab:rpca}): detecția leziunii urcă la AUC~$=\raucPCP$. Stable PCP, cu $\hat\sigma=\rsigmaHat$ estimat pe fundal, găsește un fond de rang \rrankSPCP{}, foarte apropiat de rangul efectiv al anatomiei simulate. Eroarea pe fond, $\approx0{,}14$--$0{,}15$, rămâne peste pragul impus de zgomot ($\fro{E}/\fro{B}=\rnoiseFloorB$), deoarece variabilitatea anatomică (scalare, translație) nu are rang exact redus.
+
+\begin{table}[h]
+\centering
+\caption{Separarea fond/leziune pe cohorta sintetică ($N=\rcohortN$).}
+\label{tab:rpca}
+\begin{tabular}{lccc}
+\toprule
+Metodă & rang $L$ & eroare relativă $B$ & AUC detecție leziune \\
+\midrule
+PCA (Eckart--Young), $k=1$ & \rrankPCAi & \rerrBPCAi & \raucPCAi \\
+PCA, $k=3$ & \rrankPCAiii & \rerrBPCAiii & \raucPCAiii \\
+PCA, $k=5$ & \rrankPCAv & \rerrBPCAv & \raucPCAv \\
+PCP (IALM) & \rrankPCP & \rerrBPCP & \raucPCP \\
+Stable PCP & \rrankSPCP & \rerrBSPCP & \raucSPCP \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+PCA ajunge la o eroare pe fond comparabilă, dar detectează mai slab leziunea, deoarece ea „scurge" o parte din leziune în bază. Norma $\ell_1$ din PCP reduce această scurgere.
+
+\subsection{Direcția 3: HOSVD față de PCA}\label{sec:rez-tensor}
+Am comparat fondul estimat prin PCA de rang 3 pe $D$ cu HOSVD trunchiat de rang multiliniar $(40,40,P,3)$ pe tensorul $\mathcal X$, pe 10 realizări independente ale zgomotului. Erorile relative pe fond sunt practic identice: $\rstabpcaMean\pm\rstabpcaStd$ pentru PCA și $\rstabhosvdMean\pm\rstabhosvdStd$ pentru HOSVD. HOSVD folosește însă \rparamsHOSVD{} parametri, față de \rparamsPCA{} pentru PCA, adică de aproximativ patru ori mai puțini. Concluzia pentru întrebarea~3 a temei: structura tensorială nu aduce aici un câștig de stabilitate, iar ambele metode au variabilitate neglijabilă între realizări. Câștigul ei este compresia: aceeași calitate cu o bază spațială partajată. Avantajul tensorial decisiv apare în \emph{modul secvențelor} (Secțiunea~\ref{sec:rez-nmf}), nu în cel spațial.
+
+\subsection{Direcția 4: demixarea radionecroză/recidivă}\label{sec:rez-nmf}
+Pornind de la componenta rară $S$ dată de Stable PCP, am aplicat NMF cu $K=2$ (nesupervizat) și demixarea prin pseudoinversă cu semnăturile adevărate (supervizat, Propoziția~\ref{prop:ident}). Semnăturile găsite de NMF au similaritatea cosinus $\rnmfCosI$ cu $m_I$ și $\rnmfCosC$ cu $m_C$. Criteriul biologic din Secțiunea~\ref{sec:nmf} le-a etichetat corect.
+
+\begin{table}[h]
+\centering
+\caption{Separarea $I$/$C$ pe cohorta sintetică: erori relative pe regiunea leziunii, AUC voxel $I$/$C$, corelația Pearson $r$ dintre $\hat f_C$ și $f_C$ pe pacienți și numărul de cazuri pure clasificate corect (radionecroză/recidivă). NMF este nesupervizat; pseudoinversa folosește semnăturile adevărate.}
+\label{tab:demixare}
+\begin{tabular}{lccccc}
+\toprule
+Metodă & eroare $I$ & eroare $C$ & AUC $I$/$C$ & $r(\hat f_C,f_C)$ & corecte \\
+\midrule
+NMF & \rerrINMF & \rerrCNMF & \raucICNMF & \rcorrFNMF & \raccNMF \\
+Pseudoinversă & \rerrIPinv & \rerrCPinv & \raucICPinv & \rcorrFPinv & \raccPinv \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Acuratețea este numărul de pacienți clasificați corect dintre cei \rnPure{} cu leziune pură, cu pragul $\hat f_C>0{,}5$. Pseudoinversa reconstruiește mai precis amplitudinile, fiind informată de semnăturile adevărate. NMF, în schimb, clasifică mai bine cazurile pure. O explicație plauzibilă: pseudoinversa nu impune nenegativitatea, iar reziduurile anatomice proiectate pe semnături deplasează fracția $\hat f_C$ la câțiva pacienți. Figura~\ref{fig:nmf} arată hărțile estimate. Artefactul vizibil la marginea creierului în harta $C$ este fond rezidual: cortexul are rCBV mare, deci reziduul anatomic proiectat pe semnături seamănă cu recidiva.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/cohorta_nmf.pdf}
+\caption{Cohorta sintetică: trei pacienți (radionecroză, recidivă, leziune mixtă), cu hărțile de abundență adevărate și cele estimate prin Stable PCP $\to$ NMF.}
+\label{fig:nmf}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.45\textwidth]{figures/diagnostic.pdf}
+\caption{Fracția de energie atribuită recidivei, estimată față de cea adevărată, pe pacient.}
+\label{fig:diag}
+\end{figure}
+
+\paragraph{Fuziunea secvențelor.}
+Tabelul~\ref{tab:secvente} verifică Propoziția~\ref{prop:ident} pentru subseturi de secvențe, cu demixare prin pseudoinversă pe aceeași componentă rară.
+
+\begin{table}[h]
+\centering
+\caption{Separabilitatea $\sigma_{\min}(M)$ și AUC-ul separării $I$/$C$ în funcție de secvențele folosite.}
+\label{tab:secvente}
+\begin{tabular}{lccc}
+\toprule
+Secvențe & $P$ & $\sigma_{\min}(M)$ & AUC voxel $I$/$C$ \\
+\midrule
+\inputrows{generated/tabel_secvente.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cu T1c singur separarea este la nivelul șansei, cum prezice Propoziția~\ref{prop:ident}(c). FLAIR aduce puțin, pentru că semnăturile sunt aproape coliniare. ADC ajută moderat, iar perfuzia (rCBV) este decisivă. Ordinea valorilor AUC urmează exact ordinea lui $\sigma_{\min}$.
+
+\subsection{Date reale: BraTS 2021}\label{sec:rez-brats}
+Pe cohorta reală, PCP găsește un fond de rang \rbratsRank: practic anatomia medie, deoarece variabilitatea interindividuală este mare chiar după coregistrare. AUC-ul detecției tumorii (toate etichetele) pe baza $\norm S$ este \rbratsAucWT, sub cel al intensității FLAIR brute (\rbratsAucWTflair). NMF cu $K=2$ pe $S^+$ dă două semnături interpretabile (Tabelul~\ref{tab:brats}). Prima este dominată de T2/FLAIR, cu AUC~$=\rbratsAucEDI$ pentru edem. A doua este dominată de T1/T1ce, cu AUC~$=\rbratsAucETC$ pentru tumora captantă. În interiorul tumorii, fracția NMF deosebește tumora captantă de edem cu AUC~$=\rbratsAucETvsED$, mai slab decât raportul T1ce/FLAIR (\rbratsAucETvsEDratio) și decât T1ce brut (\rbratsAucETvsEDtce).
+
+\begin{table}[h]
+\centering
+\caption{Semnăturile NMF (normate) pe BraTS: T1, T1ce, T2, FLAIR.}
+\label{tab:brats}
+\begin{tabular}{lcccc}
+\toprule
+Componentă & T1 & T1ce & T2 & FLAIR \\
+\midrule
+\inputrows{generated/semnaturi_brats.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/brats.pdf}
+\caption{BraTS 2021, cota $z=\rbratsZ$: trei pacienți, secvențele T1ce și FLAIR, segmentarea de referință și hărțile componentelor NMF.}
+\label{fig:brats}
+\end{figure}
+
+Rezultatul pe date reale este negativ în sens util. Sunt trei cauze. (1)~Ipoteza de rang redus a fondului pe o cohortă este slabă pentru $N=\rbratsN$ creiere diferite. (2)~Lipsesc ADC și perfuzia, deci, conform Tabelului~\ref{tab:secvente}, separabilitatea este redusă. (3)~Pe secvențe convenționale, contrastul ET/edem este deja vizibil direct pe T1ce, așa că o metodă nesupervizată nu are ce adăuga. Problema clinică reală (radionecroză față de recidivă) este tocmai cea în care T1ce \emph{nu} separă, iar rCBV și ADC sunt necesare.
+
+%=====================================================================
+\section{Discuție: răspunsuri la întrebările deschise}
+%=====================================================================
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Semnături spectrale diferite în spectrul valorilor singulare?} Nu, pe o singură secțiune. Valorile singulare ale lui $A$ sunt dominate de fond (Fig.~\ref{fig:fantoma}), iar Propoziția~\ref{prop:svd} arată că modurile exclusive există numai sub ortogonalitate pe linii și pe coloane, condiție încălcată aproape sigur în prezența zgomotului. Semnăturile distinctive există, dar în \emph{modul secvențelor}, nu în spectrul spațial.
+\item \textbf{Criterii pentru atribuirea componentelor?} Un criteriu matematic: alinierea $u_k^{\mathsf T}G_cv_k$, sau puritatea modului, care cere însă adevărul de referință. Un criteriu biologic aplicabil fără referință: raportul rCBV/T1c al semnăturii NMF. Acesta a etichetat corect componentele pe toată cohorta.
+\item \textbf{HOSVD față de SVD clasic?} Pentru fondul spațial, aceeași eroare și aceeași stabilitate, cu de patru ori mai puțini parametri. Avantajul real al formulării tensoriale este separarea modului secvențelor, de care depinde identificabilitatea.
+\item \textbf{O metrică de separabilitate?} Da: $\sigma_{\min}(M)$, pentru semnături normate. Inversul ei este factorul maxim de amplificare a zgomotului (Propoziția~\ref{prop:ident}(b)), iar empiric ordonează corect subseturile de secvențe (Tabelul~\ref{tab:secvente}).
+\item \textbf{Rezultate de identificabilitate?} Am demonstrat: neidentificabilitatea fără ipoteze (Prop.~\ref{prop:neident}), caracterizarea exactă pentru SVD (Prop.~\ref{prop:svd}), o obstrucție pentru PCP (Prop.~\ref{prop:obstructie}) și condiția de rang pentru demixarea punctuală (Prop.~\ref{prop:ident}). Pentru PCP și NMF, condițiile suficiente cunoscute sunt incoerența cu suport aleator~\cite{candes2011} și, respectiv, separabilitatea~\cite{donoho2004,arora2012}.
+\item \textbf{Integrarea ADC, DWI și perfuzie?} Prin tensorul $\mathcal X$ și modelul de amestec~\eqref{eq:amestec}: fondul se elimină pe desfășurarea cu pacienții pe coloane (PCP), iar componentele se separă în modul secvențelor (NMF sau pseudoinversă). Fiecare secvență nouă contribuie cu o linie la $M$ și poate doar crește $\sigma_{\min}$.
+\end{enumerate}
+
+\paragraph{Limitări.}
+Fantoma folosește semnături ilustrative, nu valori calibrate, iar modelul aditiv ignoră faptul că leziunea \emph{înlocuiește} țesutul. Datele reale disponibile direct nu conțin radionecroză și nici perfuzie. Rezultatele nu au valoare diagnostică. Validarea pe biopsii (obiectivul~5 al temei) necesită un set ca UCSD-PTGBM~\cite{gagnon2026}.
+
+%=====================================================================
+\section{Concluzii}
+%=====================================================================
+
+Problema din Cursul~9 se transpune natural la glioblastomul tratat. Analiza riguroasă a celor patru direcții duce la o concluzie unificatoare. Separarea procesului inflamator de cel malign \emph{nu} se poate obține din structura spațială a unei singure secțiuni: modurile singulare se amestecă, iar leziunile compacte au rang mic. Separarea devine posibilă prin două construcții de algebră liniară:
+\begin{enumerate}[nosep]
+\item matricea de tip eigenfaces, cu pacienții pe coloane, în care fondul are rang redus și leziunile sunt rare. Așa se elimină anatomia;
+\item modul secvențelor al tensorului, în care identificabilitatea se reduce la $\rang M=K$, iar stabilitatea la $\sigma_{\min}(M)$. Aici, pseudoinversa Moore--Penrose și NMF separă componentele.
+\end{enumerate}
+Pe date sintetice, lanțul separă radionecroza de recidivă aproape perfect atunci când perfuzia este disponibilă. Pe date reale fără perfuzie, rezultatul este limitat exact cum prezice teoria.
+
+\appendix
+\section{Reproducerea rezultatelor}
+Codul se află în depozit, în \texttt{src/gbm\_separare/}: \texttt{algebra.py} (SVD trunchiat, pseudoinversă, operatori proximali), \texttt{rpca.py} (IALM, Stable PCP), \texttt{tensor.py} (desfășurări, HOSVD), \texttt{nmf.py} (Lee--Seung), \texttt{phantom.py}, \texttt{pipeline.py} și \texttt{metrics.py}. Testele din \texttt{tests/} verifică numeric fiecare rezultat teoretic: condițiile Penrose, minimalitatea normei, Eckart--Young, proprietatea proximală a SVT și a pragului moale, recuperarea exactă prin PCP, completa ortogonalitate și marginea erorii HOSVD, monotonia NMF, Propozițiile~\ref{prop:svd} și~\ref{prop:ident}. Comenzi:
+\begin{verbatim}
+uv sync
+uv run pytest
+uv run --extra fetch python scripts/fetch_brats.py --cache /tmp/brats
+uv run python scripts/run_experiments.py
+\end{verbatim}
+Toate cifrele din text provin din \texttt{report/generated/rezultate.tex}, scris de ultimul script.
+
+\begin{thebibliography}{99}\small
+\bibitem{arora2012} S.~Arora, R.~Ge, R.~Kannan, A.~Moitra. Computing a nonnegative matrix factorization---provably. \emph{STOC}, 2012.
+\bibitem{baid2021} U.~Baid et al. The RSNA-ASNR-MICCAI BraTS 2021 benchmark on brain tumor segmentation and radiogenomic classification. arXiv:2107.02314, 2021.
+\bibitem{bakas2017} S.~Bakas et al. Advancing The Cancer Genome Atlas glioma MRI collections with expert segmentation labels and radiomic features. \emph{Scientific Data}, 4:170117, 2017.
+\bibitem{brandsma2008} D.~Brandsma, L.~Stalpers, W.~Taal, P.~Sminia, M.~J.~van den Bent. Clinical features, mechanisms, and management of pseudoprogression in malignant gliomas. \emph{Lancet Oncology}, 9(5):453--461, 2008.
+\bibitem{cai2010} J.-F.~Cai, E.~J.~Candès, Z.~Shen. A singular value thresholding algorithm for matrix completion. \emph{SIAM J. Optim.}, 20(4):1956--1982, 2010.
+\bibitem{candes2011} E.~J.~Candès, X.~Li, Y.~Ma, J.~Wright. Robust principal component analysis? \emph{Journal of the ACM}, 58(3):11, 2011.
+\bibitem{covei2026} D.-P.~Covei. Cursul 9: Pseudoinversa Moore--Penrose, PCA și recunoașterea facială (Eigenfaces). Algebră liniară pentru inteligență artificială, ASE București, 2026.
+\bibitem{delathauwer2000} L.~De Lathauwer, B.~De Moor, J.~Vandewalle. A multilinear singular value decomposition. \emph{SIAM J. Matrix Anal. Appl.}, 21(4):1253--1278, 2000.
+\bibitem{donoho2004} D.~Donoho, V.~Stodden. When does non-negative matrix factorization give a correct decomposition into parts? \emph{NIPS 16}, 2004.
+\bibitem{eckartyoung1936} C.~Eckart, G.~Young. The approximation of one matrix by another of lower rank. \emph{Psychometrika}, 1(3):211--218, 1936.
+\bibitem{gagnon2026} L.~Gagnon et al. The University of California San Diego Post-Treatment Glioblastoma (UCSD-PTGBM) annotated multimodal MRI dataset. \emph{Scientific Data}, 2026. doi:10.1038/s41597-025-06499-z.
+\bibitem{gudbjartsson1995} H.~Gudbjartsson, S.~Patz. The Rician distribution of noisy MRI data. \emph{Magn. Reson. Med.}, 34(6):910--914, 1995.
+\bibitem{hornjohnson} R.~A.~Horn, C.~R.~Johnson. \emph{Matrix Analysis}, ed.~a 2-a. Cambridge University Press, 2013.
+\bibitem{hu2009} L.~S.~Hu et al. Relative cerebral blood volume values to differentiate high-grade glioma recurrence from posttreatment radiation effect. \emph{AJNR Am. J. Neuroradiol.}, 30(3):552--558, 2009.
+\bibitem{kolda2009} T.~G.~Kolda, B.~W.~Bader. Tensor decompositions and applications. \emph{SIAM Review}, 51(3):455--500, 2009.
+\bibitem{leeseung2001} D.~D.~Lee, H.~S.~Seung. Algorithms for non-negative matrix factorization. \emph{NIPS 13}, 2001.
+\bibitem{lin2010} Z.~Lin, M.~Chen, Y.~Ma. The augmented Lagrange multiplier method for exact recovery of corrupted low-rank matrices. arXiv:1009.5055, 2010.
+\bibitem{menze2015} B.~H.~Menze et al. The multimodal brain tumor image segmentation benchmark (BRATS). \emph{IEEE Trans. Med. Imaging}, 34(10):1993--2024, 2015.
+\bibitem{mirsky1960} L.~Mirsky. Symmetric gauge functions and unitarily invariant norms. \emph{Quart. J. Math.}, 11(1):50--59, 1960.
+\bibitem{penrose1955} R.~Penrose. A generalized inverse for matrices. \emph{Proc. Cambridge Philos. Soc.}, 51(3):406--413, 1955.
+\bibitem{stupp2005} R.~Stupp et al. Radiotherapy plus concomitant and adjuvant temozolomide for glioblastoma. \emph{N. Engl. J. Med.}, 352(10):987--996, 2005.
+\bibitem{tseng2001} P.~Tseng. Convergence of a block coordinate descent method for nondifferentiable minimization. \emph{J. Optim. Theory Appl.}, 109(3):475--494, 2001.
+\bibitem{turk1991} M.~Turk, A.~Pentland. Eigenfaces for recognition. \emph{J. Cognitive Neuroscience}, 3(1):71--86, 1991.
+\bibitem{vonneumann1937} J.~von Neumann. Some matrix-inequalities and metrization of matric-space. \emph{Tomsk Univ. Rev.}, 1:286--300, 1937.
+\bibitem{wen2010} P.~Y.~Wen et al. Updated response assessment criteria for high-grade gliomas: Response Assessment in Neuro-Oncology working group. \emph{J. Clin. Oncol.}, 28(11):1963--1972, 2010.
+\bibitem{zhou2010} Z.~Zhou, X.~Li, J.~Wright, E.~Candès, Y.~Ma. Stable principal component pursuit. \emph{IEEE ISIT}, 2010.
+\end{thebibliography}
+
+\end{document}
