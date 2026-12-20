@@ -32,83 +32,61 @@
 \maketitle
 
 \begin{abstract}
-Am reluat tema de cercetare din Cursul~9, separarea semnalelor RMN la prostată, pentru o altă boală: glioblastomul tratat. După radioterapie poate apărea o leziune nouă, care este fie \emph{radionecroză} (o inflamație provocată de tratament), fie \emph{recidivă} a tumorii. Pe imaginea RMN obișnuită cele două arată la fel. Am folosit noțiunile din curs: SVD, PCA cu pașii de la Eigenfaces, teorema Eckart--Young--Mirsky și pseudoinversa Moore--Penrose, precum și metodele propuse în tema de cercetare (Robust PCA și NMF). Pe imagini reale (BraTS 2021) am construit „eigenbrains", după modelul Eigenfaces. Pe imagini simulate, unde știm răspunsul corect, am arătat că separarea reușește doar dacă folosim mai multe secvențe RMN împreună. Cu o singură secvență, sistemul de ecuații are o infinitate de soluții.
+Am aplicat tema de cercetare din Cursul~9 (separarea semnalelor RMN la prostată) la glioblastomul tratat. După radioterapie poate apărea o leziune care este fie \emph{radionecroză} (inflamație provocată de tratament), fie \emph{recidivă} a tumorii, iar pe RMN-ul obișnuit cele două arată la fel. Folosind SVD, PCA (Eigenfaces), teorema Eckart--Young--Mirsky, pseudoinversa Moore--Penrose, Robust PCA și NMF, arătăm că leziunea poate fi găsită, dar tipul ei poate fi aflat doar combinând mai multe secvențe RMN. Cu o singură secvență, sistemul de ecuații are o infinitate de soluții.
 \end{abstract}
 
 \section{Boala aleasă și problema}
 
-\textbf{Glioblastomul} este cea mai frecventă tumoră malignă a creierului la adulți. Se tratează prin operație, urmată de radioterapie și chimioterapie~\cite{stupp2005}. La controalele RMN de după tratament apare des o zonă nouă care se luminează după injectarea substanței de contrast. Ea poate fi:
+\textbf{Glioblastomul} este cea mai frecventă tumoră malignă a creierului la adulți. După operație, radioterapie și chimioterapie, la controlul RMN apare des o zonă nouă care se luminează la substanța de contrast. Ea poate fi:
 \begin{itemize}[nosep]
-\item \textbf{radionecroză} sau pseudoprogresie: o reacție inflamatorie la radioterapie, care nu este periculoasă și trece singură. Apare la aproximativ 20--30\% dintre pacienți~\cite{brandsma2008};
-\item \textbf{recidivă tumorală}: tumora a crescut din nou și tratamentul trebuie schimbat.
+\item \textbf{radionecroză}: o reacție inflamatorie la radioterapie, nepericuloasă;
+\item \textbf{recidivă}: tumora a crescut din nou și tratamentul trebuie schimbat.
 \end{itemize}
-Pe secvența T1 cu contrast (T1c) cele două arată aproape la fel. Medicii se uită atunci la alte secvențe RMN. Pe \textbf{perfuzie} (rCBV, cât sânge ajunge în zonă), recidiva are valori mari, pentru că tumora își face vase de sânge noi, iar radionecroza are valori mici~\cite{hu2009}. Pe \textbf{difuzie} (ADC), radionecroza are de obicei valori mai mari decât recidiva.
+Pe secvența T1 cu contrast (T1c) cele două arată aproape la fel. Le deosebesc alte secvențe: pe \textbf{perfuzie} (rCBV) recidiva are valori mari, iar radionecroza valori mici; pe \textbf{difuzie} (ADC) radionecroza are valori mai mari. Este aceeași situație ca la prostată în curs (PI-RADS~4).
 
-Este aceeași situație ca în problema din curs: acolo, la prostată, inflamația și cancerul dau semnale care se suprapun (PI-RADS~4).
-
-\paragraph{Modelul matematic.}
-Ca în curs, scriem imaginea observată $A\in\R^{m\times n}$ ca o sumă:
+Ca în curs, imaginea observată $A\in\R^{m\times n}$ este o sumă:
 \[
 A = B + I + T + E,
 \]
-unde $B$ este creierul normal (fondul), $I$ este radionecroza (inflamația), $T$ este recidiva tumorală, iar $E$ este zgomotul. Știm doar $A$. Trebuie să găsim $I$ și $T$.
+unde $B$ este creierul normal, $I$ radionecroza, $T$ recidiva și $E$ zgomotul. Știm doar $A$ și căutăm $I$ și $T$.
 
-\section{Noțiuni din curs pe care le folosim}
+\section{Noțiuni din curs}
 
-\subsection{Descompunerea în valori singulare (SVD)}
-Orice matrice $A\in\R^{m\times n}$ de rang $r$ se poate scrie
-\[
-A = U\Sigma V^T = \sum_{i=1}^{r}\sigma_i u_i v_i^T,\qquad \sigma_1\ge\sigma_2\ge\dots\ge\sigma_r>0,
-\]
-cu $U$, $V$ ortogonale. Fiecare termen $\sigma_iu_iv_i^T$ este un „mod" al imaginii, de rang~1.
+\paragraph{SVD.} Orice $A\in\R^{m\times n}$ de rang $r$ se scrie $A = U\Sigma V^T = \sum_{i=1}^{r}\sigma_i u_i v_i^T$, cu $U$, $V$ ortogonale și $\sigma_1\ge\dots\ge\sigma_r>0$. Fiecare termen $\sigma_iu_iv_i^T$ este un „mod" de rang~1.
 
-\subsection{Pseudoinversa Moore--Penrose}
+\paragraph{Pseudoinversa.}
 \begin{definitie}
-$A^+$ este pseudoinversa lui $A$ dacă: (1) $AA^+A=A$, (2) $A^+AA^+=A^+$, (3) $(AA^+)^T=AA^+$, (4) $(A^+A)^T=A^+A$.
+$A^+$ este pseudoinversa lui $A$ dacă: (1) $AA^+A=A$, (2) $A^+AA^+=A^+$, (3) $(AA^+)^T=AA^+$, (4) $(A^+A)^T=A^+A$. Se calculează cu $A^+ = V\Sigma^+U^T$, unde $\Sigma^+$ are pe diagonală $1/\sigma_i$.
 \end{definitie}
-Din curs: $A^+ = V\Sigma^+U^T$, unde $\Sigma^+$ are pe diagonală $1/\sigma_i$. Dacă $A$ are coloane liniar independente, atunci $A^+=(A^TA)^{-1}A^T$.
-
 \begin{proof}[Verificarea condiției (1)]
-$AA^+A = U\Sigma V^T\,V\Sigma^+U^T\,U\Sigma V^T = U(\Sigma\Sigma^+\Sigma)V^T = U\Sigma V^T = A$, pentru că $V^TV=I$, $U^TU=I$ și $\Sigma\Sigma^+\Sigma=\Sigma$. Celelalte condiții se verifică la fel.
+$AA^+A = U\Sigma V^TV\Sigma^+U^TU\Sigma V^T = U(\Sigma\Sigma^+\Sigma)V^T = U\Sigma V^T = A$. Celelalte se verifică la fel.
 \end{proof}
 
-\begin{teorema}[cele mai mici pătrate, din curs]\label{thm:ls}
-Pentru sistemul $Ax=b$, vectorul $x^+=A^+b$ face eroarea $\|Ax-b\|_2$ cât mai mică. Toate soluțiile cu eroare minimă sunt $x^++\Ker(A)$, iar dintre ele $x^+$ are norma cea mai mică.
+\begin{teorema}[cele mai mici pătrate]\label{thm:ls}
+$x^+=A^+b$ minimizează $\|Ax-b\|_2$. Toate soluțiile cu eroare minimă sunt $x^++\Ker(A)$, iar $x^+$ are norma cea mai mică.
 \end{teorema}
-\begin{proof}[Justificare pentru cazul cu coloane independente]
-Funcția $f(x)=\|Ax-b\|^2=x^TA^TAx-2b^TAx+b^Tb$ are gradientul $2A^TAx-2A^Tb$. Punând gradientul egal cu zero obținem $A^TAx=A^Tb$. Dacă coloanele lui $A$ sunt independente, $A^TA$ este inversabilă, deci $x=(A^TA)^{-1}A^Tb=A^+b$. Dacă $\Ker(A)\ne\{0\}$, atunci $A(x^++z)=Ax^+$ pentru orice $z\in\Ker(A)$, deci există o infinitate de soluții cu aceeași eroare.
+\begin{proof}[Justificare]
+Gradientul lui $f(x)=\|Ax-b\|^2$ este $2A^TAx-2A^Tb$. Egalându-l cu zero, obținem $A^TAx=A^Tb$. Dacă coloanele lui $A$ sunt independente, $x=(A^TA)^{-1}A^Tb=A^+b$ este unic. Dacă $\Ker(A)\ne\{0\}$, atunci $A(x^++z)=Ax^+$ pentru orice $z\in\Ker(A)$, deci există o infinitate de soluții.
 \end{proof}
 
-\subsection{PCA și Eigenfaces}
-Pentru $m$ imagini puse ca linii într-o matrice $X\in\R^{m\times n}$, pașii din curs sunt:
-\begin{enumerate}[nosep]
-\item media $\mu=\frac1m\sum_i x_i$ și centrarea $X_c=X-\mathbf 1\mu^T$;
-\item SVD: $X_c=U\Sigma V^T$; coloanele lui $V_k$ sunt componentele principale („eigenfaces");
-\item $k$ se alege astfel încât rata variantei explicate să fie $\sum_{i\le k}\sigma_i^2/\sum_i\sigma_i^2\ge 0{,}95$;
-\item proiecția unei imagini noi: $z=V_k^T(x-\mu)$; reconstrucția: $\hat x=\mu+V_kz$.
-\end{enumerate}
-În curs (secțiunea 9.9), o imagine care \emph{nu} este față se reconstruiește prost, deci eroarea $\|x-\hat x\|$ este mare. Folosim aceeași idee pentru tumori.
+\paragraph{PCA și Eigenfaces.} Pentru imaginile puse ca linii în $X$: centrarea $X_c=X-\mathbf 1\mu^T$, SVD-ul $X_c=U\Sigma V^T$, alegerea lui $k$ astfel încât $\sum_{i\le k}\sigma_i^2/\sum_i\sigma_i^2\ge0{,}95$, proiecția $z=V_k^T(x-\mu)$ și reconstrucția $\hat x=\mu+V_kz$. O imagine care nu seamănă cu cele de antrenare se reconstruiește prost (detecția „non-fețelor").
 
-\subsection{Teorema Eckart--Young--Mirsky}
-\begin{teorema}[din curs]
-$A_k=\sum_{i=1}^k\sigma_iu_iv_i^T$ este cea mai bună aproximare de rang $k$ a lui $A$, iar
-$\|A-A_k\|_F=\sqrt{\sigma_{k+1}^2+\dots+\sigma_r^2}$.
+\begin{teorema}[Eckart--Young--Mirsky]
+$A_k=\sum_{i\le k}\sigma_iu_iv_i^T$ este cea mai bună aproximare de rang $k$ a lui $A$, cu $\|A-A_k\|_F=\sqrt{\sigma_{k+1}^2+\dots+\sigma_r^2}$.
 \end{teorema}
-\begin{proof}[Justificarea formulei erorii]
-$A-A_k=\sum_{i>k}\sigma_iu_iv_i^T=U\,\mathrm{diag}(0,\dots,0,\sigma_{k+1},\dots,\sigma_r)\,V^T$. Norma Frobenius nu se schimbă la înmulțirea cu matrice ortogonale, deci $\|A-A_k\|_F^2=\sigma_{k+1}^2+\dots+\sigma_r^2$. Am verificat formula și numeric (Secțiunea~\ref{sec:svd}).
+\begin{proof}[Justificarea erorii]
+$A-A_k=U\,\mathrm{diag}(0,\dots,0,\sigma_{k+1},\dots,\sigma_r)\,V^T$, iar norma Frobenius nu se schimbă la înmulțirea cu matrice ortogonale.
 \end{proof}
 
 \section{Datele}
 
-\paragraph{Date reale (BraTS 2021).}
-Am căutat date de glioblastom care se pot descărca direct, fără cont. Am folosit BraTS 2021~\cite{baid2021,menze2015}, de pe o copie publică pe Hugging Face. Imaginile tuturor pacienților sunt aliniate la același atlas al creierului, la fel cum, la Eigenfaces, fețele sunt centrate la fel. Am luat aceeași felie (numărul 72) de la 16 pacienți, pe secvența FLAIR, micșorată la $120\times120$ pixeli. Fișierul are 185\,KB. Aceste date au o limită: sunt imagini de \emph{dinainte} de tratament, deci nu conțin radionecroză, ci doar tumora.
+\paragraph{Date reale.} Din BraTS 2021, copia publică de pe Hugging Face (descărcabilă fără cont): aceeași felie FLAIR (numărul 72) de la 16 pacienți, la $120\times120$ pixeli, cu segmentarea tumorii. Imaginile sunt aliniate la același atlas, așa cum fețele sunt centrate la Eigenfaces. Sunt imagini dinainte de tratament, deci conțin tumora, dar nu și radionecroză.
 
-\paragraph{Date simulate (fantomă).}
-Ca să putem verifica dacă metodele separă corect, am creat în Python imagini simulate de $64\times64$ pixeli pentru 21 de pacienți. Fiecare pacient are 4 secvențe (T1c, FLAIR, ADC, rCBV) și o leziune într-un loc ales la întâmplare: radionecroză (un inel), recidivă (un disc plin) sau mixtă (inel plus un nodul mic). Fiecare țesut are o „semnătură", adică luminozitatea lui pe cele 4 secvențe (Tabelul~\ref{tab:semnaturi}). Valorile sunt inventate, dar respectă ce se știe din literatură.
+\paragraph{Date simulate.} 21 de pacienți de $64\times64$ pixeli, fiecare cu 4 secvențe (T1c, FLAIR, ADC, rCBV) și o leziune plasată aleator: radionecroză (inel), recidivă (disc) sau mixtă (inel și nodul mic). Fiecare țesut are o semnătură (Tabelul~\ref{tab:semnaturi}). Valorile sunt inventate, dar respectă tiparul din literatură: pe T1c și FLAIR leziunile sunt aproape identice, iar pe ADC și rCBV diferă.
 
 \begin{table}[h]
 \centering
-\caption{Semnăturile folosite în fantomă (unități arbitrare).}
+\caption{Semnăturile din imaginile simulate (unități arbitrare).}
 \label{tab:semnaturi}
 \begin{tabular}{lcccc}
 \toprule
@@ -121,87 +99,85 @@ $m_T$: recidivă & 0{,}50 & 0{,}35 & 0{,}10 & 1{,}80 \\
 \bottomrule
 \end{tabular}
 \end{table}
-Pe T1c și FLAIR, radionecroza și recidiva au aproape aceleași valori. Diferența mare apare pe ADC și pe rCBV.
 
 \section{Partea A: „Eigenbrains" pe date reale}
 
-Am aplicat pașii de la Eigenfaces pe cele 16 imagini FLAIR:
-\begin{itemize}[nosep]
-\item \textbf{Pasul 1.} Matricea datelor $X\in\R^{16\times14400}$, cu câte o imagine vectorizată pe fiecare linie.
-\item \textbf{Pașii 2--4.} Media, centrarea și SVD-ul. Primele trei componente explică 16{,}6\%, 15{,}1\% și 13{,}2\% din varianță, iar pentru 95\% sunt necesare $k=13$ componente (Figura~\ref{fig:eigen}). Creierele sunt mult mai diferite între ele decât fețele, deci este nevoie de multe componente.
-\item \textbf{Pașii 5--7 și detecția din 9.9.} Pentru fiecare pacient am calculat PCA din ceilalți 15 și am reconstruit imaginea lui: $\hat x=\mu+V_kV_k^T(x-\mu)$. Tumora nu seamănă cu nimic din ceilalți pacienți, așa că se reconstruiește prost.
-\end{itemize}
-Am comparat eroarea medie de reconstrucție $|x-\hat x|$ în tumoră cu cea din restul creierului. În medie, eroarea în tumoră este de \textbf{1{,}75 ori} mai mare, între 1{,}08 și 2{,}32 de la un pacient la altul (15 pacienți; unul nu are tumoră pe această felie). Tumora iese deci în evidență, dar nu foarte clar, pentru că și creierul sănătos diferă mult de la un om la altul.
+Matricea datelor este $X\in\R^{16\times14400}$, cu o imagine pe fiecare linie. După centrare și SVD, primele trei componente explică 16{,}6\%, 15{,}1\% și 13{,}2\% din varianță, iar pentru 95\% sunt necesare $k=13$ componente: creierele diferă mult mai mult între ele decât fețele. Pentru fiecare pacient am calculat PCA din ceilalți 15 și am reconstruit imaginea lui, $\hat x=\mu+V_kV_k^T(x-\mu)$. Tumora nu apare la ceilalți, deci se reconstruiește prost: eroarea $|x-\hat x|$ este în tumoră în medie de \textbf{1{,}75 ori} mai mare decât în restul creierului (între 1{,}08 și 2{,}32, pe cei 15 pacienți care au tumoră pe această felie). Tumora iese în evidență, dar nu foarte clar, pentru că și creierele sănătoase diferă mult.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.3\textwidth]{figuri/A_varianta.pdf}\hfill
 \includegraphics[width=0.65\textwidth]{figuri/A_eigenbrains.pdf}
 \caption{Stânga: varianța explicată cumulată. Dreapta: creierul mediu, primele 4 „eigenbrains", iar pentru 2 pacienți imaginea, reconstrucția, diferența $|x-\hat x|$ și tumora reală.}
-\label{fig:eigen}
 \end{figure}
 
 \section{Partea B: tema de cercetare pe datele simulate}
 
-\subsection{Direcția 1: SVD pe o singură imagine}\label{sec:svd}
-Am aplicat SVD imaginii T1c a unui pacient cu leziune mixtă. Primul mod conține 90\% din energie ($\sigma_1^2/\sum\sigma_i^2=0{,}90$), primele trei 97{,}4\%. Aceste moduri descriu forma creierului, nu leziunea (Figura~\ref{fig:svd}). Leziunea apare abia când luăm aproximativ 10 moduri, amestecată cu restul creierului și cu zgomotul. Am verificat și formula Eckart--Young: pentru $k=1,3,10$, eroarea $\|A-A_k\|_F$ calculată direct (8{,}528; 4{,}366; 1{,}641) este egală cu $\sqrt{\sum_{i>k}\sigma_i^2}$.
+\subsection{Direcția 1: SVD pe o singură imagine}
+Pe imaginea T1c a unui pacient cu leziune mixtă, primul mod conține 90\% din energie, iar primele trei 97{,}4\%. Aceste moduri descriu forma creierului; leziunea apare abia pe la 10 moduri, amestecată cu creierul și cu zgomotul (Figura~\ref{fig:svd}). Erorile calculate direct, $\|A-A_k\|_F=8{,}528;\ 4{,}366;\ 1{,}641$ pentru $k=1,3,10$, coincid cu $\sqrt{\sum_{i>k}\sigma_i^2}$, cum spune teorema Eckart--Young.
 
-\textbf{Concluzie.} Ideea din temă era că unele moduri singulare ar aparține numai inflamației, iar altele numai tumorii. Pe o singură imagine acest lucru nu se întâmplă. SVD ordonează modurile după energie, iar creierul are mult mai multă energie decât leziunea. În plus, leziunea și creierul ocupă aceleași linii și coloane ale imaginii, deci modurile lor se amestecă.
+\textbf{Concluzie:} pe o singură imagine nu există moduri care să aparțină doar inflamației sau doar tumorii. SVD ordonează modurile după energie, creierul are mult mai multă energie decât leziunea, iar leziunea ocupă aceleași linii și coloane ca și creierul.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{figuri/B1_svd.pdf}
-\caption{Imaginea T1c, leziunea reală, aproximările de rang 1, 3 și 10 și valorile singulare.}
+\caption{Imaginea T1c, leziunea reală, aproximările de rang 1, 3, 10 și valorile singulare.}
 \label{fig:svd}
 \end{figure}
 
 \subsection{Direcția 2: Robust PCA}
-Robust PCA~\cite{candes2011} descompune o matrice în $D=L+S$, unde $L$ are rang mic, iar $S$ are majoritatea elementelor egale cu zero:
+Robust PCA descompune $D=L+S$, cu $L$ de rang mic și $S$ cu majoritatea elementelor zero:
 \[
-\min_{L,S}\ \|L\|_*+\lambda\|S\|_1\quad\text{cu}\quad L+S=D,
+\min_{L,S}\ \|L\|_*+\lambda\|S\|_1\quad\text{cu}\quad L+S=D,\qquad \|L\|_*=\sum_i\sigma_i(L),\quad \|S\|_1=\sum_{ij}|S_{ij}|.
 \]
-unde $\|L\|_*=\sum_i\sigma_i(L)$ și $\|S\|_1=\sum_{ij}|S_{ij}|$. Am rezolvat problema cu algoritmul IALM~\cite{lin2010}, care repetă doi pași simpli: micșorează valorile singulare ale lui $L$ și micșorează elementele lui $S$.
-
-Ca la Eigenfaces, am pus \emph{fiecare pacient pe câte o coloană}: $D\in\R^{4096\times21}$, pentru fiecare secvență. Creierul arată aproape la fel la toți pacienții, deci are rang mic și intră în $L$. Rangul găsit este 4. Leziunile sunt în locuri diferite la fiecare pacient, deci sunt „rare" și intră în $S$. Rezultat: $|S|$ are valoarea medie 0{,}723 în leziune și 0{,}056 în afara ei (Figura~\ref{fig:rpca}). Robust PCA găsește leziunea, dar nu spune \emph{ce fel} de leziune este.
+Algoritmul IALM repetă doi pași: micșorează valorile singulare ale lui $L$ și elementele lui $S$. Ca la Eigenfaces, fiecare pacient este o coloană: $D\in\R^{4096\times21}$, pentru fiecare secvență. Creierul, comun tuturor, intră în $L$ (rang 4). Leziunile, aflate în locuri diferite, intră în $S$: $|S|$ are media 0{,}723 în leziune și 0{,}056 în afara ei (Figura~\ref{fig:rpca}). Robust PCA găsește leziunea, dar nu îi spune tipul.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.7\textwidth]{figuri/B2_rpca.pdf}
-\caption{Sus: imaginea T1c a 4 pacienți. Jos: partea rară $S$ găsită de Robust PCA, adică leziunea.}
+\caption{Sus: imaginea T1c a 4 pacienți. Jos: partea rară $S$, adică leziunea.}
 \label{fig:rpca}
 \end{figure}
 
 \subsection{Direcția 3: toate secvențele împreună (pseudoinversa)}
-Tema propune să folosim toate secvențele RMN împreună, ca un tensor $X(x,y,\text{secvență})$. Cel mai simplu mod este să ne uităm la fiecare pixel separat. După Robust PCA, pe fiecare pixel avem un vector $s\in\R^4$, cu valoarea lui $S$ pe cele 4 secvențe. Dacă în pixel există cantitatea $a_I$ de radionecroză și cantitatea $a_T$ de recidivă, atunci
+Folosim toate secvențele, ca un tensor $X(x,y,\text{secvență})$, pixel cu pixel. După Robust PCA, fiecare pixel are un vector $s\in\R^4$. Dacă pixelul conține cantitatea $a_I$ de radionecroză și $a_T$ de recidivă, atunci
 \[
-s = a_I\,m_I + a_T\,m_T = M\begin{pmatrix}a_I\\a_T\end{pmatrix},\qquad M=[\,m_I\ \ m_T\,]\in\R^{4\times2}.
+s = a_I\,m_I + a_T\,m_T = M\begin{pmatrix}a_I\\a_T\end{pmatrix},\qquad M=[\,m_I\ \ m_T\,]\in\R^{4\times2},
 \]
-Este un sistem liniar, pe care îl rezolvăm ca în curs: $a=M^+s$ (Teorema~\ref{thm:ls}).
+un sistem liniar pe care îl rezolvăm cu $a=M^+s$ (Teorema~\ref{thm:ls}).
 
 \begin{propozitie}
 Cu o singură secvență, separarea este imposibilă. Cu cele 4 secvențe, ea este unică.
 \end{propozitie}
 \begin{proof}
-Cu doar T1c, $M=[\,0{,}45\ \ 0{,}50\,]$ are o linie și două coloane, deci $\rang M=1$ și $\Ker M\neq\{0\}$. Conform Teoremei~\ref{thm:ls}, sistemul are o infinitate de soluții (cazul subdeterminat, ca în Exemplul~3 din curs). Cu toate cele 4 secvențe, coloanele $m_I$ și $m_T$ nu sunt proporționale, deci $\rang M=2$, $\Ker M=\{0\}$, iar soluția este unică.
+Cu doar T1c, $M=[\,0{,}45\ \ 0{,}50\,]$ are rangul 1, deci $\Ker M\neq\{0\}$ și, conform Teoremei~\ref{thm:ls}, există o infinitate de soluții (cazul subdeterminat, ca în Exemplul~3 din curs). Cu 4 secvențe, $m_I$ și $m_T$ nu sunt proporționali, deci $\rang M=2$ și soluția este unică.
 \end{proof}
 
 \begin{exemplu}
-Fie un pixel cu recidivă pură, $a=(0,1)$.
-\begin{itemize}[nosep]
-\item \emph{Doar T1c:} $s=0{,}50$. Pseudoinversa dă soluția de normă minimă $a^+=M^T s/(MM^T)=\frac{0{,}5}{0{,}4525}(0{,}45;\ 0{,}50)\approx(0{,}50;\ 0{,}55)$. Răspunsul este „jumătate radionecroză, jumătate recidivă", deci greșit.
-\item \emph{T1c și rCBV:} $M=\begin{pmatrix}0{,}45&0{,}50\\0{,}15&1{,}80\end{pmatrix}$, $\det M=0{,}735\neq0$, iar $s=(0{,}50;\ 1{,}80)$. Atunci $a=M^{-1}s=\frac1{0{,}735}\begin{pmatrix}1{,}80&-0{,}50\\-0{,}15&0{,}45\end{pmatrix}\begin{pmatrix}0{,}50\\1{,}80\end{pmatrix}=\begin{pmatrix}0\\1\end{pmatrix}$, adică răspunsul corect.
-\end{itemize}
+Pixel cu recidivă pură, $a=(0,1)$.
+
+\emph{Doar T1c:} $s=0{,}50$, iar soluția de normă minimă este
+\[
+a^+=\frac{M^Ts}{MM^T}=\frac{0{,}5}{0{,}4525}\begin{pmatrix}0{,}45\\0{,}50\end{pmatrix}\approx\begin{pmatrix}0{,}50\\0{,}55\end{pmatrix},
+\]
+adică „jumătate-jumătate", greșit.
+
+\emph{T1c și rCBV:} $M=\begin{pmatrix}0{,}45&0{,}50\\0{,}15&1{,}80\end{pmatrix}$, $\det M=0{,}735$, $s=(0{,}50;\ 1{,}80)$, deci
+\[
+a=M^{-1}s=\frac1{0{,}735}\begin{pmatrix}1{,}80&-0{,}50\\-0{,}15&0{,}45\end{pmatrix}\begin{pmatrix}0{,}50\\1{,}80\end{pmatrix}=\begin{pmatrix}0\\1\end{pmatrix},
+\]
+adică răspunsul corect.
 \end{exemplu}
 
-\paragraph{Rezultate pe cei 21 de pacienți.}
-Pentru fiecare pacient am calculat ce fracție din leziune este atribuită recidivei: $f_T=\sum a_T/(\sum a_I+\sum a_T)$, pe pixelii unde Robust PCA a găsit leziunea. Am decis „recidivă" dacă $f_T>0{,}5$.
+Pentru fiecare pacient am calculat fracția atribuită recidivei, $f_T=\sum a_T/(\sum a_I+\sum a_T)$, pe pixelii leziunii, și am decis „recidivă" dacă $f_T>0{,}5$ (Tabelul~\ref{tab:diag}, Figura~\ref{fig:pinv}).
 
 \begin{table}[h]
 \centering
-\caption{Fracția atribuită recidivei, pe tipuri de leziune (7 pacienți din fiecare tip).}
+\caption{Fracția atribuită recidivei (câte 7 pacienți din fiecare tip).}
+\label{tab:diag}
 \begin{tabular}{lcc}
 \toprule
-Tipul leziunii & cu toate cele 4 secvențe & doar cu T1c \\
+Tipul leziunii & 4 secvențe & doar T1c \\
 \midrule
 radionecroză & 0{,}01--0{,}02 & 0{,}53 \\
 recidivă & 0{,}97--0{,}98 & 0{,}53 \\
@@ -212,55 +188,48 @@ diagnostic corect (leziuni pure) & \textbf{14 din 14} & 7 din 14 \\
 \end{tabular}
 \end{table}
 
-Cu doar T1c, fracția este 0{,}53 la \emph{toți} pacienții. Pseudoinversa împarte orice semnal în același raport $0{,}45:0{,}50$, deci toți primesc diagnosticul „recidivă", iar jumătate sunt greșiți. Cu toate cele 4 secvențe, toate cazurile pure sunt clasificate corect (Figura~\ref{fig:pinv}). La leziunile mixte fracția este intermediară, pentru că nodulul de recidivă este mai mic decât inelul de radionecroză.
+Cu doar T1c, pseudoinversa împarte orice semnal în raportul $0{,}45:0{,}50$, deci toți pacienții primesc $f_T=0{,}53$ („recidivă"), iar jumătate sunt greșiți. Cu 4 secvențe, toate cazurile pure sunt corecte. Leziunile mixte au fracții intermediare, fiindcă nodulul de recidivă este mai mic decât inelul de radionecroză.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.85\textwidth]{figuri/B3_pseudoinversa.pdf}
-\caption{Trei pacienți: hărțile reale și cele găsite cu pseudoinversa pentru radionecroză (RN) și recidivă.}
+\caption{Hărțile reale și cele găsite cu pseudoinversa, pentru radionecroză (RN) și recidivă.}
 \label{fig:pinv}
 \end{figure}
 
-\subsection{Direcția 4: NMF (factorizare nenegativă)}
-În direcția 3 am presupus că știm semnăturile $m_I$ și $m_T$. NMF~\cite{leeseung1999} le poate găsi singură: scrie matricea $V$ (pixelii pe linii, secvențele pe coloane, toate valorile $\ge 0$) ca $V\approx WH$, cu $W\ge0$ și $H\ge0$. Liniile lui $H$ sunt semnăturile, iar $W$ arată cât din fiecare semnătură se află în fiecare pixel. Pentru că nimic nu poate fi negativ, componentele nu se anulează între ele și se pot interpreta ca țesuturi reale.
-
-Am aplicat NMF cu 2 componente (biblioteca scikit-learn). Componenta cu rCBV mai mare am numit-o „recidivă", pe baza informației medicale de mai sus. Semnăturile găsite, normate, sunt aproape identice cu cele reale:
+\subsection{Direcția 4: NMF}
+Direcția 3 presupune că semnăturile sunt cunoscute. NMF le găsește singură: scrie matricea $V\ge0$ (pixelii pe linii, secvențele pe coloane) ca $V\approx WH$, cu $W,H\ge0$. Liniile lui $H$ sunt semnăturile, iar $W$ arată cât din fiecare se află în fiecare pixel. Fără valori negative, componentele nu se anulează între ele și corespund unor țesuturi reale. Cu 2 componente, iar cea cu rCBV mai mare numită „recidivă", semnăturile găsite (normate) sunt aproape identice cu cele reale:
 
 \begin{center}
 \begin{tabular}{lcccc}
 \toprule
  & T1c & FLAIR & ADC & rCBV \\
 \midrule
-radionecroză găsită & 0{,}46 & 0{,}42 & 0{,}78 & 0{,}00 \\
-radionecroză reală & 0{,}48 & 0{,}43 & 0{,}75 & 0{,}16 \\
-recidivă găsită & 0{,}23 & 0{,}16 & 0{,}00 & 0{,}96 \\
-recidivă reală & 0{,}26 & 0{,}18 & 0{,}05 & 0{,}95 \\
+radionecroză găsită / reală & 0{,}46 / 0{,}48 & 0{,}42 / 0{,}43 & 0{,}78 / 0{,}75 & 0{,}00 / 0{,}16 \\
+recidivă găsită / reală & 0{,}23 / 0{,}26 & 0{,}16 / 0{,}18 & 0{,}00 / 0{,}05 & 0{,}96 / 0{,}95 \\
 \bottomrule
 \end{tabular}
 \end{center}
-Cosinusul unghiului dintre semnătura găsită și cea reală este 0{,}987 pentru radionecroză și 0{,}998 pentru recidivă.
+Cosinusul dintre semnătura găsită și cea reală este 0{,}987 (radionecroză) și 0{,}998 (recidivă).
 
 \section{Concluzii}
 \begin{enumerate}[nosep]
-\item \textbf{SVD pe o singură imagine} nu separă radionecroza de recidivă: primele moduri descriu creierul, iar leziunea se amestecă cu zgomotul.
-\item \textbf{PCA și Robust PCA} funcționează când punem mai mulți pacienți împreună, ca la Eigenfaces. Creierul comun are rang mic, iar leziunile ies în evidență. Pe datele reale tumora are o eroare de reconstrucție în medie de 1{,}75 ori mai mare; pe datele simulate, Robust PCA găsește clar leziunile.
-\item \textbf{Felul leziunii} se poate afla doar folosind mai multe secvențe împreună. Cu T1c singur, sistemul $s=Ma$ are o infinitate de soluții. Cu T1c, FLAIR, ADC și rCBV, pseudoinversa dă soluția corectă, iar NMF găsește singură semnăturile țesuturilor.
+\item \textbf{SVD pe o singură imagine} nu separă radionecroza de recidivă: primele moduri descriu creierul.
+\item \textbf{PCA și Robust PCA} găsesc leziunea când pacienții sunt puși împreună, ca la Eigenfaces: pe datele reale eroarea în tumoră este de 1{,}75 ori mai mare, iar pe cele simulate Robust PCA izolează clar leziunile.
+\item \textbf{Tipul leziunii} se află doar combinând secvențele: cu T1c singur sistemul $s=Ma$ are o infinitate de soluții; cu 4 secvențe pseudoinversa dă soluția corectă, iar NMF găsește singură semnăturile.
 \end{enumerate}
 
-\paragraph{Limite.} Imaginile simulate sunt simple, iar semnăturile sunt inventate. Datele reale nu conțin radionecroză și nici perfuzie (rCBV). Pentru a verifica metoda pe pacienți reali ar fi nevoie de un set de date cu biopsii, de exemplu UCSD-PTGBM, care se descarcă însă mai greu.
+\paragraph{Limite.} Imaginile simulate sunt simple și semnăturile sunt inventate. Datele reale nu conțin radionecroză și nici perfuzie; o verificare pe pacienți reali ar cere un set cu biopsii.
 
-\paragraph{Codul.} Totul se află în depozit și se rulează cu \texttt{python main.py}, după instalarea bibliotecilor cu \texttt{pip install -r requirements.txt}.
+\paragraph{Codul.} Se rulează cu \texttt{python main.py}, după \texttt{pip install -r requirements.txt}.
 
 \begin{thebibliography}{9}\small
 \bibitem{covei} D.-P.~Covei. \emph{Cursul 9: Pseudoinversa Moore--Penrose, PCA și recunoașterea facială (Eigenfaces)}. Algebră liniară pentru inteligență artificială, 2026.
 \bibitem{baid2021} U.~Baid et al. The RSNA-ASNR-MICCAI BraTS 2021 benchmark on brain tumor segmentation and radiogenomic classification. arXiv:2107.02314, 2021.
-\bibitem{brandsma2008} D.~Brandsma et al. Clinical features, mechanisms, and management of pseudoprogression in malignant gliomas. \emph{Lancet Oncology}, 9(5):453--461, 2008.
 \bibitem{candes2011} E.~J.~Candès, X.~Li, Y.~Ma, J.~Wright. Robust principal component analysis? \emph{Journal of the ACM}, 58(3):11, 2011.
-\bibitem{hu2009} L.~S.~Hu et al. Relative cerebral blood volume values to differentiate high-grade glioma recurrence from posttreatment radiation effect. \emph{AJNR}, 30(3):552--558, 2009.
-\bibitem{leeseung1999} D.~D.~Lee, H.~S.~Seung. Learning the parts of objects by non-negative matrix factorization. \emph{Nature}, 401:788--791, 1999.
 \bibitem{lin2010} Z.~Lin, M.~Chen, Y.~Ma. The augmented Lagrange multiplier method for exact recovery of corrupted low-rank matrices. arXiv:1009.5055, 2010.
-\bibitem{menze2015} B.~H.~Menze et al. The multimodal brain tumor image segmentation benchmark (BRATS). \emph{IEEE Trans. Med. Imaging}, 34(10):1993--2024, 2015.
-\bibitem{stupp2005} R.~Stupp et al. Radiotherapy plus concomitant and adjuvant temozolomide for glioblastoma. \emph{N. Engl. J. Med.}, 352(10):987--996, 2005.
+\bibitem{leeseung1999} D.~D.~Lee, H.~S.~Seung. Learning the parts of objects by non-negative matrix factorization. \emph{Nature}, 401:788--791, 1999.
+\bibitem{hu2009} L.~S.~Hu et al. Relative cerebral blood volume values to differentiate high-grade glioma recurrence from posttreatment radiation effect. \emph{AJNR}, 30(3):552--558, 2009.
 \end{thebibliography}
 
 \end{document}
