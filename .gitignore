@@ -1,7 +1,6 @@
 sources/
 .venv/
 __pycache__/
-.pytest_cache/
 raport/*.aux
 raport/*.log
 raport/*.out
