@@ -1,0 +1,15 @@
+[project]
+name = "proiect-glioblastom"
+version = "0.1.0"
+description = "Separarea radionecrozei de recidiva glioblastomului cu SVD, PCA, pseudoinversa, Robust PCA si NMF"
+requires-python = ">=3.12,<3.14"
+dependencies = ["numpy", "scipy", "matplotlib", "scikit-learn"]
+
+[project.optional-dependencies]
+descarcare = ["nibabel"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
