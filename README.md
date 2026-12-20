@@ -1,6 +1,6 @@
 # Separarea radionecrozei de recidiva glioblastomului
 
-Temă de cercetare pentru Cursul 9 (Algebră liniară pentru IA). Problema din curs (prostata,
+Temă de cercetare pentru Cursul 9. Problema din curs (prostata,
 PI-RADS 4) este aplicată la glioblastom: după radioterapie, o leziune nouă poate fi
 radionecroză (inflamație) sau recidivă a tumorii. Modelul este `A = B + I + T + E`.
 
