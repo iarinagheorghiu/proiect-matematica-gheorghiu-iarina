@@ -1,0 +1,20 @@
+# Per-repo git identity and remote account.
+# Loaded by .git/config through include.path, so it applies only to this repo.
+# Fill in the CHANGE_ME values.
+
+[user]
+	name = Iarina Gheorghiu
+	email = iarina.gheorghiu@gmail.com
+
+[remote "origin"]
+	url = https://github.com/iarinagheorghiu/proiect-matematica-gheorghiu-iarina.git
+	fetch = +refs/heads/*:refs/remotes/origin/*
+
+# GitHub account used for HTTPS. At the password prompt, paste a personal
+# access token (not the account password).
+[credential "https://github.com"]
+	username = iarinagheorghiu
+	# Empty helper clears the global gh helper, which would log in as your usual account.
+	helper =
+	# Remember the token for a day; use "store" to keep it on disk (plain text).
+	helper = cache --timeout=86400
