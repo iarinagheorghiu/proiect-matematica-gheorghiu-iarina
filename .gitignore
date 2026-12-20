@@ -1,0 +1,7 @@
+sources/
+.venv/
+__pycache__/
+raport/*.aux
+raport/*.log
+raport/*.out
+raport/*.toc
