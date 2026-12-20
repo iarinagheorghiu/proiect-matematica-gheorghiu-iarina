@@ -8,7 +8,7 @@ radionecroză (inflamație) sau recidivă a tumorii. Modelul este `A = B + I + T
 - `main.py`: rulează toate experimentele și salvează figurile în `raport/figuri/`
 - `metode.py`: PCA, aproximarea de rang k, Robust PCA, separarea cu pseudoinversa
 - `fantoma.py`: imaginile RMN simulate
-- `date/brats_flair.npz`: 16 imagini reale FLAIR (felia 72, 120 x 120 pixeli) și segmentarea tumorii, din BraTS 2021 (copia publică de pe Hugging Face `rocky93/BraTS_segmentation`)
+- `date/brats_flair.npz`: 16 RMN-uri reale ale unor pacienți și segmentarea tumorii, din BraTS 2021 (copia publică de pe Hugging Face `rocky93/BraTS_segmentation`)
 
 ## Rulare
 
